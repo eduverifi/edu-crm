@@ -96,7 +96,8 @@ THIRD_PARTY_APPS = [
 
 LOCAL_APPS = [
     "educonnect.users",
-    "applications.apps.ApplicationsConfig"
+    "applications.apps.ApplicationsConfig",
+    "educonnect.students",
 ]
 # https://docs.djangoproject.com/en/dev/ref/settings/#installed-apps
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

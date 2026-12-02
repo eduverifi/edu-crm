@@ -10,17 +10,31 @@ from .managers import UserManager
 
 
 class User(AbstractUser):
-
     """
-    Default custom user model for Educonnect.
+    Custom User model for EduConnect.
+
+    Supports Agent, Student, University and Admin roles.
     """
 
-    # First and last name do not cover name patterns around the globe
+    class Role(models.TextChoices):
+        AGENT = "AGENT", "Agent"
+        STUDENT = "STUDENT", "Student"
+        UNIVERSITY = "UNIVERSITY", "University"
+        ADMIN = "ADMIN", "Admin"
+
+    # User role
+    role = models.CharField(
+        max_length=10,
+        choices=Role.choices,
+        default=Role.STUDENT,
+    )
+
     name = models.CharField(_("Name of User"), blank=True, max_length=255)
     first_name = None  # type: ignore[assignment]
     last_name = None  # type: ignore[assignment]
-    email = models.EmailField(_("email address"), unique=True)
     username = None  # type: ignore[assignment]
+
+    email = models.EmailField(_("email address"), unique=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -28,4 +42,8 @@ class User(AbstractUser):
     objects: ClassVar[UserManager] = UserManager()
 
     def get_absolute_url(self) -> str:
+        """Return the URL for the user's detail page."""
         return reverse("users:detail", kwargs={"pk": self.id})
+
+    def __str__(self):
+        return f"{self.name} ({self.role})"

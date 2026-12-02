@@ -5,7 +5,7 @@ description = "A CRM platform that connects students with universities and helps
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
-  { name = "Ashin Mathew", email = "ashinlalichan@gmail.com" },
+  { name = "Livia Shaijan", email = "liviapshaijan@gmail.com" },
 ]
 requires-python = "==3.14.*"
 classifiers = [
@@ -22,6 +22,7 @@ dependencies = [
   "django-environ==0.14.0",
   "django-model-utils==5.0.0",
   "django-redis==7.0.0",
+  "djangorestframework>=3.18.3",
   "gunicorn==27.0.1",
   "hiredis==3.5.0",
   "pillow==13.0.0",

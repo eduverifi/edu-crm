@@ -12,12 +12,22 @@ urlpatterns = [
         "about/",
         TemplateView.as_view(template_name="pages/about.html"),
         name="about",
+        
     ),
+
+    # Application management
+    path(
+    "api/applications/",
+    include("applications.urls"),
+),
+
     # Django Admin, use {% url 'admin:index' %}
     path(settings.ADMIN_URL, admin.site.urls),
     # User management
     path("users/", include("educonnect.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
+    path("api/", include("educonnect.students.urls")),
+    path("api/applications/", include("applications.urls")),
     # Your stuff: custom urls includes go here
     # ...
     # Media files

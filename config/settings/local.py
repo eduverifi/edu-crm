@@ -10,7 +10,7 @@ DEBUG = True
 # https://docs.djangoproject.com/en/dev/ref/settings/#secret-key
 SECRET_KEY = env(
     "DJANGO_SECRET_KEY",
-    default="5UzIFoTuPOicFixYiDGWiycG7xOve1o14ia4UT47tsljzo3qsJmQHftjS0Svic95",
+    default="m1W272dJn7frkehcOXTpG26ujG9i4TJOS1YIRkdFAMnpqvXgAaffKLJ33jRzcv7C",
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]  # noqa: S104

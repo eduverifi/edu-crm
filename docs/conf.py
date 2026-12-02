@@ -28,9 +28,9 @@ django.setup()
 
 # -- Project information -----------------------------------------------------
 
-project = "EduConnect"
-copyright = """2026, Ashin Mathew"""  # noqa: A001
-author = "Ashin Mathew"
+project = "Educonnect"
+copyright = """2026, Livia Shaijan"""  # noqa: A001
+author = "Livia Shaijan"
 
 
 # -- General configuration ---------------------------------------------------

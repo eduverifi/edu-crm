@@ -11,7 +11,7 @@ from .base import env
 # https://docs.djangoproject.com/en/dev/ref/settings/#secret-key
 SECRET_KEY = env(
     "DJANGO_SECRET_KEY",
-    default="S6jAJAwq9X4HPFaTPceY99LaO2iFfedYKeYYp9x6fZqciMw53ZfJVAct8Qz78PzS",
+    default="Yiki63y9ZyiBWRullWpZmsJlpNoPFYvMlt5fepAOs42515713kZtdr4JJMGqgPo2",
 )
 # https://docs.djangoproject.com/en/dev/ref/settings/#test-runner
 TEST_RUNNER = "django.test.runner.DiscoverRunner"

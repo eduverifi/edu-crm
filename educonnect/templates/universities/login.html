@@ -1,0 +1,589 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Department Management | EduConnect
+{% endblock title %}
+
+{% block css %}
+{{ block.super }}
+
+<style>
+    .dm-page {
+        min-height: 100vh;
+        background: #f4f7fb;
+        padding: 35px 0;
+        color: #253858;
+    }
+
+    .dm-container {
+        max-width: 1200px;
+        margin: auto;
+        padding: 0 20px;
+    }
+
+    .dm-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 28px;
+    }
+
+    .dm-heading h2 {
+        color: #173565;
+        font-size: 27px;
+        font-weight: 750;
+        margin-bottom: 6px;
+    }
+
+    .dm-heading p {
+        color: #8290a5;
+        margin: 0;
+        font-size: 14px;
+    }
+
+    .dm-breadcrumb {
+        font-size: 12px;
+        color: #94a3b8;
+        margin-bottom: 10px;
+    }
+
+    .dm-breadcrumb a {
+        color: #2563eb;
+        text-decoration: none;
+    }
+
+    .dm-add-btn {
+        background: #2563eb;
+        border: none;
+        border-radius: 8px;
+        padding: 11px 18px;
+        color: white;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .dm-add-btn:hover {
+        background: #1d4ed8;
+        color: white;
+    }
+
+    .dm-overview {
+        background: linear-gradient(120deg, #173565, #2563c9);
+        border-radius: 13px;
+        padding: 23px 27px;
+        color: white;
+        margin-bottom: 27px;
+        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.12);
+    }
+
+    .dm-overview-label {
+        font-size: 11px;
+        letter-spacing: 1px;
+        color: #d2e2ff;
+        font-weight: 700;
+    }
+
+    .dm-total {
+        font-size: 31px;
+        font-weight: 750;
+        margin: 5px 0;
+    }
+
+    .dm-overview-text {
+        font-size: 12px;
+        color: #d2e2ff;
+    }
+
+    .dm-panel {
+        background: #ffffff;
+        border: 1px solid #e9eef5;
+        border-radius: 13px;
+        padding: 23px;
+        box-shadow: 0 3px 12px rgba(30, 64, 110, 0.035);
+    }
+
+    .dm-panel-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .dm-panel-heading h4 {
+        color: #173565;
+        font-weight: 700;
+        font-size: 17px;
+        margin: 0;
+    }
+
+    .dm-search {
+        max-width: 340px;
+        width: 100%;
+        border: 1px solid #dfe6ef;
+        border-radius: 8px;
+        padding: 10px 13px;
+        font-size: 13px;
+        outline: none;
+    }
+
+    .dm-search:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.09);
+    }
+
+    .dm-table {
+        margin-bottom: 0;
+        vertical-align: middle;
+    }
+
+    .dm-table thead th {
+        background: #f5f8fc;
+        color: #718096;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        padding: 15px 13px;
+        border-bottom: 1px solid #e7edf5;
+        white-space: nowrap;
+    }
+
+    .dm-table tbody td {
+        padding: 16px 13px;
+        font-size: 13px;
+        color: #526176;
+        border-bottom: 1px solid #edf1f5;
+    }
+
+    .dm-table tbody tr:hover {
+        background: #f8faff;
+    }
+
+    .dm-name {
+        color: #253858 !important;
+        font-weight: 650;
+    }
+
+    .dm-code {
+        display: inline-block;
+        background: #edf4ff;
+        color: #2563eb;
+        padding: 5px 9px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .dm-status {
+        display: inline-block;
+        padding: 6px 11px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .dm-active {
+        background: #dcfce7;
+        color: #15803d;
+    }
+
+    .dm-inactive {
+        background: #f1f5f9;
+        color: #64748b;
+    }
+
+    .dm-actions {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+    }
+
+    .dm-edit-btn,
+    .dm-toggle-btn {
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 650;
+        text-decoration: none;
+        border: 1px solid;
+        white-space: nowrap;
+    }
+
+    .dm-edit-btn {
+        color: #2563eb;
+        border-color: #bfdbfe;
+        background: #eff6ff;
+    }
+
+    .dm-edit-btn:hover {
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+
+    .dm-deactivate-btn {
+        color: #dc2626;
+        border-color: #fecaca;
+        background: #fff1f2;
+    }
+
+    .dm-deactivate-btn:hover {
+        background: #ffe4e6;
+    }
+
+    .dm-activate-btn {
+        color: #15803d;
+        border-color: #bbf7d0;
+        background: #f0fdf4;
+    }
+
+    .dm-activate-btn:hover {
+        background: #dcfce7;
+    }
+
+    .dm-empty {
+        text-align: center;
+        padding: 55px 20px;
+    }
+
+    .dm-empty-icon {
+        font-size: 37px;
+        color: #2563eb;
+        margin-bottom: 12px;
+    }
+
+    .dm-empty h5 {
+        color: #253858;
+        font-weight: 700;
+    }
+
+    .dm-empty p {
+        color: #8793a5;
+        font-size: 13px;
+    }
+
+    .dm-footer {
+        margin-top: 22px;
+    }
+
+    .dm-back {
+        display: inline-block;
+        text-decoration: none;
+        color: #64748b;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .dm-back:hover {
+        color: #2563eb;
+    }
+
+    #departmentSearchEmpty {
+        text-align: center;
+        color: #8290a5;
+        padding: 25px;
+        font-size: 13px;
+    }
+
+    @media (max-width: 768px) {
+        .dm-heading {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .dm-panel-heading {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .dm-search {
+            max-width: 100%;
+        }
+
+        .dm-panel {
+            padding: 16px;
+        }
+    }
+</style>
+{% endblock css %}
+
+
+{% block content %}
+
+<div class="dm-page">
+
+    <div class="dm-container">
+
+        <!-- Breadcrumb -->
+        <div class="dm-breadcrumb">
+            <a href="{% url 'universities:dashboard' %}">
+                Dashboard
+            </a>
+            / Department Management
+        </div>
+
+
+        <!-- Page Heading -->
+        <div class="dm-heading">
+
+            <div>
+                <h2>Department Management</h2>
+
+                <p>
+                    Manage academic departments in
+                    {{ university.name }}.
+                </p>
+            </div>
+
+            <a href="{% url 'departments:create' %}"
+               class="dm-add-btn">
+                + Add Department
+            </a>
+
+        </div>
+
+
+        <!-- Overview -->
+        <div class="dm-overview">
+
+            <div class="dm-overview-label">
+                DEPARTMENT OVERVIEW
+            </div>
+
+            <div class="dm-total">
+                {{ departments.count }}
+            </div>
+
+            <div class="dm-overview-text">
+                Total registered departments
+            </div>
+
+        </div>
+
+
+        <!-- Department Table -->
+        <div class="dm-panel">
+
+            <div class="dm-panel-heading">
+
+                <h4>All Departments</h4>
+
+                {% if departments %}
+
+                    <input
+                        type="search"
+                        id="departmentSearch"
+                        class="dm-search"
+                        placeholder="Search by department name or code..."
+                    >
+
+                {% endif %}
+
+            </div>
+
+
+            {% if departments %}
+
+                <div class="table-responsive">
+
+                    <table class="table dm-table">
+
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Department</th>
+                                <th>Code</th>
+                                <th>Description</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for department in departments %}
+
+                                <tr data-department-row>
+
+                                    <td>
+                                        {{ forloop.counter }}
+                                    </td>
+
+                                    <td class="dm-name">
+                                        {{ department.name }}
+                                    </td>
+
+                                    <td>
+                                        <span class="dm-code">
+                                            {{ department.code }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        {{ department.description|default:"No description"|truncatewords:10 }}
+                                    </td>
+
+                                    <td>
+
+                                        {% if department.status == "ACTIVE" %}
+
+                                            <span class="dm-status dm-active">
+                                                Active
+                                            </span>
+
+                                        {% else %}
+
+                                            <span class="dm-status dm-inactive">
+                                                Inactive
+                                            </span>
+
+                                        {% endif %}
+
+                                    </td>
+
+                                    <td>
+
+                                        <div class="dm-actions">
+
+                                            <a href="{% url 'departments:update' department.pk %}"
+                                               class="dm-edit-btn">
+                                                Edit
+                                            </a>
+
+                                            <form
+                                                method="POST"
+                                                action="{% url 'departments:toggle_status' department.pk %}"
+                                                onsubmit="return confirm('Are you sure you want to change this department status?');"
+                                            >
+
+                                                {% csrf_token %}
+
+                                                {% if department.status == "ACTIVE" %}
+
+                                                    <button
+                                                        type="submit"
+                                                        class="dm-toggle-btn dm-deactivate-btn"
+                                                    >
+                                                        Deactivate
+                                                    </button>
+
+                                                {% else %}
+
+                                                    <button
+                                                        type="submit"
+                                                        class="dm-toggle-btn dm-activate-btn"
+                                                    >
+                                                        Activate
+                                                    </button>
+
+                                                {% endif %}
+
+                                            </form>
+
+                                        </div>
+
+                                    </td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <div id="departmentSearchEmpty" class="d-none">
+                    No matching departments found.
+                </div>
+
+            {% else %}
+
+                <div class="dm-empty">
+
+                    <div class="dm-empty-icon">▤</div>
+
+                    <h5>No Departments Found</h5>
+
+                    <p>
+                        Start by creating your first academic department.
+                    </p>
+
+                    <a href="{% url 'departments:create' %}"
+                       class="dm-add-btn">
+                        + Add Your First Department
+                    </a>
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <!-- Back Navigation -->
+        <div class="dm-footer">
+
+            <a href="{% url 'universities:dashboard' %}"
+               class="dm-back">
+                ← Back to Dashboard
+            </a>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock content %}
+
+
+{% block inline_javascript %}
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const searchInput = document.getElementById("departmentSearch");
+    const departmentRows = document.querySelectorAll("[data-department-row]");
+    const emptyMessage = document.getElementById("departmentSearchEmpty");
+
+    if (!searchInput) {
+        return;
+    }
+
+    searchInput.addEventListener("input", function () {
+
+        const query = searchInput.value.trim().toLowerCase();
+        let visibleCount = 0;
+
+        departmentRows.forEach(function (row) {
+
+            const departmentText = row.textContent.toLowerCase();
+
+            const matches = departmentText.includes(query);
+
+            row.style.display = matches ? "" : "none";
+
+            if (matches) {
+                visibleCount++;
+            }
+
+        });
+
+        if (emptyMessage) {
+            emptyMessage.classList.toggle(
+                "d-none",
+                query === "" || visibleCount > 0
+            );
+        }
+
+    });
+
+});
+</script>
+
+{% endblock inline_javascript %}

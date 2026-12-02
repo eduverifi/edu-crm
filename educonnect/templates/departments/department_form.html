@@ -1,0 +1,310 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+{{ page_title }} | EduConnect
+{% endblock title %}
+
+{% block css %}
+{{ block.super }}
+
+<style>
+    .df-page {
+        min-height: 100vh;
+        background: #f4f7fb;
+        padding: 35px 0;
+    }
+
+    .df-container {
+        max-width: 850px;
+        margin: auto;
+        padding: 0 20px;
+    }
+
+    .df-breadcrumb {
+        font-size: 12px;
+        color: #94a3b8;
+        margin-bottom: 12px;
+    }
+
+    .df-breadcrumb a {
+        color: #2563eb;
+        text-decoration: none;
+    }
+
+    
+.df-heading h2 {
+    color: #173565;
+    font-size: 30px;
+    font-weight: 750;
+    margin-bottom: 8px;
+}
+
+.df-heading p {
+    color: #8290a5;
+    font-size: 16px;
+    margin-bottom: 28px;
+}
+
+.df-card {
+    background: white;
+    border: 1px solid #e9eef5;
+    border-radius: 13px;
+    padding: 30px;
+    box-shadow: 0 4px 15px rgba(30, 64, 110, 0.04);
+}
+
+.df-card h4 {
+    color: #173565;
+    font-size: 21px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.df-card-description {
+    color: #8290a5;
+    font-size: 15px;
+    margin-bottom: 28px;
+}
+
+.df-label {
+    color: #334155;
+    font-size: 16px;
+    font-weight: 650;
+    margin-bottom: 10px;
+}
+
+.df-card .form-control {
+    border: 1px solid #dfe6ef;
+    border-radius: 8px;
+    padding: 13px 15px;
+    font-size: 16px;
+}
+
+.df-card .form-control:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.09);
+}
+
+.df-help {
+    color: #94a3b8;
+    font-size: 13px;
+    margin-top: 7px;
+}
+
+.df-error {
+    color: #dc2626;
+    font-size: 14px;
+    margin-top: 7px;
+}
+
+.df-save {
+    background: #2563eb;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 23px;
+    color: white;
+    font-weight: 650;
+    font-size: 16px;
+}
+
+
+    .df-save:hover {
+        background: #1d4ed8;
+    }
+
+    .df-cancel {
+        background: #f1f5f9;
+        color: #64748b;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 10px 20px;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 650;
+    }
+
+    .df-cancel:hover {
+        background: #e2e8f0;
+        color: #334155;
+    }
+
+    .df-actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 25px;
+        padding-top: 20px;
+        border-top: 1px solid #edf1f5;
+    }
+
+    @media (max-width: 576px) {
+        .df-card {
+            padding: 20px;
+        }
+
+        .df-actions {
+            flex-direction: column;
+        }
+
+        .df-save,
+        .df-cancel {
+            text-align: center;
+            width: 100%;
+        }
+    }
+</style>
+{% endblock css %}
+
+
+{% block content %}
+
+<div class="df-page">
+
+    <div class="df-container">
+
+        <!-- Breadcrumb -->
+        <div class="df-breadcrumb">
+            <a href="{% url 'universities:dashboard' %}">
+                Dashboard
+            </a>
+            /
+            <a href="{% url 'departments:list' %}">
+                Departments
+            </a>
+            / {{ page_title }}
+        </div>
+
+
+        <!-- Heading -->
+        <div class="df-heading">
+
+            <h2>{{ page_title }}</h2>
+
+            <p>
+                {% if department %}
+                    Update your department information.
+                {% else %}
+                    Add a new academic department to your university.
+                {% endif %}
+            </p>
+
+        </div>
+
+
+        <!-- Department Form -->
+        <div class="df-card">
+
+            <h4>Department Information</h4>
+
+            <p class="df-card-description">
+                Enter the department details below.
+            </p>
+
+
+            <form method="POST">
+
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+
+                <!-- Department Name -->
+                <div class="mb-4">
+
+                    <label for="{{ form.name.id_for_label }}"
+                           class="df-label">
+                        Department Name
+                    </label>
+
+                    {{ form.name }}
+
+                    <div class="df-help">
+                        Enter the full name of the department.
+                    </div>
+
+                    {% for error in form.name.errors %}
+                        <div class="df-error">
+                            {{ error }}
+                        </div>
+                    {% endfor %}
+
+                </div>
+
+
+                <!-- Department Code -->
+                <div class="mb-4">
+
+                    <label for="{{ form.code.id_for_label }}"
+                           class="df-label">
+                        Department Code
+                    </label>
+
+                    {{ form.code }}
+
+                    <div class="df-help">
+                        Enter a unique code for this department.
+                    </div>
+
+                    {% for error in form.code.errors %}
+                        <div class="df-error">
+                            {{ error }}
+                        </div>
+                    {% endfor %}
+
+                </div>
+
+
+                <!-- Description -->
+                <div class="mb-3">
+
+                    <label for="{{ form.description.id_for_label }}"
+                           class="df-label">
+                        Department Description
+                    </label>
+
+                    {{ form.description }}
+
+                    <div class="df-help">
+                        Provide a short description of the department.
+                    </div>
+
+                    {% for error in form.description.errors %}
+                        <div class="df-error">
+                            {{ error }}
+                        </div>
+                    {% endfor %}
+
+                </div>
+
+
+                <!-- Buttons -->
+                <div class="df-actions">
+
+                    <button type="submit" class="df-save">
+                        {% if department %}
+                            Save Changes
+                        {% else %}
+                            Add Department
+                        {% endif %}
+                    </button>
+
+                    <a href="{% url 'departments:list' %}"
+                       class="df-cancel">
+                        Cancel
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock content %}

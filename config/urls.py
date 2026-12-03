@@ -16,10 +16,13 @@ urlpatterns = [
     # Django Admin, use {% url 'admin:index' %}
     path(settings.ADMIN_URL, admin.site.urls),
     # User management
+    # path("users/", include("educonnect.users.urls", namespace="users")),
+    # path("accounts/", include("allauth.urls")),
+
+    # User management
+    # User management
     path("users/", include("educonnect.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
-    path("api/", include("educonnect.students.urls")),
-    path("api/applications/", include("applications.urls")),
     # Your stuff: custom urls includes go here
     # ...
     # Media files

@@ -1,0 +1,269 @@
+/* Main dashboard */
+.document-dashboard {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 36px 42px;
+  box-sizing: border-box;
+  color: #1f2937;
+  text-align: left;
+}
+
+/* Page heading */
+.dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.dashboard-header h1 {
+  margin: 0 0 8px;
+  color: #14532d;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.dashboard-header p {
+  color: #64748b;
+  font-size: 15px;
+}
+
+/* Statistics cards */
+.document-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  margin-bottom: 32px;
+}
+
+.stat-card {
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.stat-card h3 {
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.stat-card p {
+  color: #15803d;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+/* Dashboard sections */
+.dashboard-section {
+  margin-bottom: 28px;
+  padding: 25px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.dashboard-section h2 {
+  margin: 0 0 22px;
+  color: #14532d;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+/* Upload form */
+.document-upload-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-group label {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-group input,
+.form-group select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  outline: 2px solid #bbf7d0;
+  border-color: #15803d;
+}
+
+.form-group small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.document-upload-form > button {
+  width: fit-content;
+  min-height: 44px;
+  padding: 10px 22px;
+  align-self: end;
+  color: #ffffff;
+  background: #15803d;
+  border: none;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.document-upload-form > button:hover {
+  background: #166534;
+}
+
+.document-upload-form > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.form-error {
+  color: #dc2626;
+  font-size: 13px;
+}
+
+/* Document table */
+.document-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.document-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.document-table th {
+  padding: 14px 16px;
+  color: #475569;
+  background: #f0fdf4;
+  border-bottom: 1px solid #dcfce7;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.document-table td {
+  padding: 16px;
+  color: #475569;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+.document-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.document-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Verification status labels */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status-pending {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.status-verified {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.status-rejected {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+/* Empty state and messages */
+.empty-state {
+  padding: 30px;
+  color: #64748b;
+  text-align: center;
+}
+
+.dashboard-message {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  color: #166534;
+  background: #dcfce7;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.sample-data-note {
+  margin-top: 12px;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Responsive layout */
+@media (max-width: 900px) {
+  .document-dashboard {
+    padding: 28px 22px;
+  }
+
+  .document-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .document-dashboard {
+    padding: 22px 14px;
+  }
+
+  .dashboard-header h1 {
+    font-size: 24px;
+  }
+
+  .document-stats {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .document-upload-form {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-section {
+    padding: 18px;
+  }
+}

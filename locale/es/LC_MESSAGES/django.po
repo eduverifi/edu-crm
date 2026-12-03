@@ -1,6 +1,6 @@
-# Translations for the EduConnect project
-# Copyright (C) 2026 Ashin Mathew
-# Ashin Mathew <ashinlalichan@gmail.com>, 2026.
+# Translations for the Educonnect project
+# Copyright (C) 2026 Livia Shaijan
+# Livia Shaijan <liviapshaijan@gmail.com>, 2026.
 #
 #, fuzzy
 msgid ""

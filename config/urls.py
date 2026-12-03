@@ -35,6 +35,8 @@ urlpatterns = [
         include("educonnect.universities.urls", namespace="universities"),
     ),
     
+    path("api/", include("educonnect.students.urls")),
+    path("api/applications/", include("applications.urls")),
     # Your stuff: custom urls includes go here
     # ...
     # Media files

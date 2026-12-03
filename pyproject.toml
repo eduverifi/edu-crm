@@ -6,6 +6,7 @@ readme = "README.md"
 license = { text = "MIT" }
 authors = [
   { name = "Ashin Mathew", email = "ashinlalichan@gmail.com" },
+  { name = "Livia Shaijan", email = "liviapshaijan@gmail.com" },
 ]
 requires-python = "==3.14.*"
 classifiers = [
@@ -22,10 +23,11 @@ dependencies = [
   "django-environ==0.14.0",
   "django-model-utils==5.0.0",
   "django-redis==7.0.0",
+  "djangorestframework>=3.18.3",
   "gunicorn==27.0.1",
   "hiredis==3.5.0",
   "pillow==13.0.0",
-  "psycopg[c]==3.3.9",
+  "psycopg[binary]==3.3.9",
   "python-slugify==9.2.0",
   "redis==8.2.0",
   "whitenoise==6.12.0",
@@ -44,7 +46,7 @@ dev = [
   "ipdb==0.13.13",
   "mypy==2.4.0",
   "pre-commit==4.7.0",
-  "psycopg[c]==3.3.9",
+  "psycopg[binary]==3.3.9",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-sugar==1.1.1",

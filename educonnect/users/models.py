@@ -2,8 +2,7 @@
 from typing import ClassVar
 
 from django.contrib.auth.models import AbstractUser
-from django.db.models import CharField
-from django.db.models import EmailField
+from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
@@ -12,17 +11,30 @@ from .managers import UserManager
 
 class User(AbstractUser):
     """
-    Default custom user model for EduConnect.
-    If adding fields that need to be filled at user signup,
-    check forms.SignupForm and forms.SocialSignupForms accordingly.
+    Custom User model for EduConnect.
+
+    Supports Agent, Student, University and Admin roles.
     """
 
-    # First and last name do not cover name patterns around the globe
-    name = CharField(_("Name of User"), blank=True, max_length=255)
+    class Role(models.TextChoices):
+        AGENT = "AGENT", "Agent"
+        STUDENT = "STUDENT", "Student"
+        UNIVERSITY = "UNIVERSITY", "University"
+        ADMIN = "ADMIN", "Admin"
+
+    # User role
+    role = models.CharField(
+        max_length=10,
+        choices=Role.choices,
+        default=Role.STUDENT,
+    )
+
+    name = models.CharField(_("Name of User"), blank=True, max_length=255)
     first_name = None  # type: ignore[assignment]
     last_name = None  # type: ignore[assignment]
-    email = EmailField(_("email address"), unique=True)
     username = None  # type: ignore[assignment]
+
+    email = models.EmailField(_("email address"), unique=True)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -30,10 +42,8 @@ class User(AbstractUser):
     objects: ClassVar[UserManager] = UserManager()
 
     def get_absolute_url(self) -> str:
-        """Get URL for user's detail view.
-
-        Returns:
-            str: URL for user detail.
-
-        """
+        """Return the URL for the user's detail page."""
         return reverse("users:detail", kwargs={"pk": self.id})
+
+    def __str__(self):
+        return f"{self.name} ({self.role})"

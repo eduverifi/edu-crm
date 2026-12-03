@@ -1,8 +1,11 @@
 from allauth.account.forms import SignupForm
 from allauth.socialaccount.forms import SignupForm as SocialSignupForm
 from django.contrib.auth import forms as admin_forms
+from django import forms
 from django.forms import EmailField
 from django.utils.translation import gettext_lazy as _
+
+from educonnect.students.models import Student
 
 from .models import User
 
@@ -34,6 +37,26 @@ class UserSignupForm(SignupForm):
     Default fields will be added automatically.
     Check UserSocialSignupForm for accounts created from social.
     """
+
+    first_name = forms.CharField(max_length=100)
+    last_name = forms.CharField(max_length=100, required=False)
+
+    field_order = ["first_name", "last_name", "email", "password1", "password2"]
+
+    def custom_signup(self, request, user):
+        super().custom_signup(request, user)
+        first_name = self.cleaned_data["first_name"].strip()
+        last_name = self.cleaned_data["last_name"].strip()
+
+        user.name = " ".join(part for part in (first_name, last_name) if part)
+        user.role = User.Role.STUDENT
+        user.save(update_fields=["name", "role"])
+        Student.objects.create(
+            user=user,
+            first_name=first_name,
+            last_name=last_name,
+            email_address=user.email,
+        )
 
 
 class UserSocialSignupForm(SocialSignupForm):

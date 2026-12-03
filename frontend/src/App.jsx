@@ -1,121 +1,74 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+
+import AppShell from './components/AppShell'
+import { AuthProvider } from './context/AuthProvider'
+import { useAuth } from './context/useAuth'
+import ApplicationDetailPage from './pages/ApplicationDetailPage'
+import ApplicationFormPage from './pages/ApplicationFormPage'
+import ApplicationsPage from './pages/ApplicationsPage'
+import DashboardPage from './pages/DashboardPage'
+import DocumentsPage from './pages/DocumentsPage'
+import LoginPage from './pages/LoginPage'
+import SignupPage from './pages/SignupPage'
+import StudentFormPage from './pages/StudentFormPage'
+import StudentProfilePage from './pages/StudentProfilePage'
+import StudentsPage from './pages/StudentsPage'
+import UnavailablePage from './pages/UnavailablePage'
+import UnsupportedRolePage from './pages/UnsupportedRolePage'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+function ProtectedLayout() {
+  const { loading, role } = useAuth()
 
+  if (loading) return <div className="app-loading">Connecting to EduConnect…</div>
+  if (role === 'UNSUPPORTED') return <UnsupportedRolePage />
+  if (!role) return <LoginPage />
+
+  return <AppShell />
+}
+
+function RoleRoute({ roles }) {
+  const { role } = useAuth()
+  return roles.includes(role) ? <Outlet /> : <Navigate to="/dashboard" replace />
+}
+
+function WorkspaceRoutes() {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/" element={<ProtectedLayout />}>
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="dashboard" element={<DashboardPage />} />
+        <Route element={<RoleRoute roles={['AGENT']} />}>
+          <Route path="students" element={<StudentsPage />} />
+          <Route path="students/new" element={<StudentFormPage />} />
+          <Route path="students/:id" element={<StudentProfilePage />} />
+          <Route path="students/:id/edit" element={<StudentFormPage />} />
+          <Route path="applications/new" element={<ApplicationFormPage />} />
+        </Route>
+        <Route element={<RoleRoute roles={['AGENT', 'STUDENT']} />}>
+          <Route path="applications" element={<ApplicationsPage />} />
+          <Route path="applications/:id" element={<ApplicationDetailPage />} />
+          <Route path="documents" element={<DocumentsPage />} />
+          <Route path="universities" element={<UnavailablePage title="University management" requirements={['University and course models', 'Authorized list/detail APIs', 'Backend role and object permissions']} />} />
+        </Route>
+        <Route element={<RoleRoute roles={['STUDENT']} />}>
+          <Route path="profile" element={<StudentProfilePage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Route>
+    </Routes>
+  )
+}
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <WorkspaceRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
 

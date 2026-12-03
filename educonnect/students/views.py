@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from .permissions import IsAgentOrReadOnlyStudent, IsStudent
+from .permissions import is_agent_or_admin
 from .models import (
     Student,
     StudentIdentity,
@@ -30,7 +31,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
 
-        if user.role == "AGENT":
+        if is_agent_or_admin(user):
             return Student.objects.all()
 
         if user.role == "STUDENT":
@@ -66,7 +67,7 @@ class StudentIdentityViewSet(viewsets.ModelViewSet):
 
         queryset = StudentIdentity.objects.select_related("student")
 
-        if user.role == "AGENT":
+        if is_agent_or_admin(user):
             return queryset.all()
 
         if user.role == "STUDENT":
@@ -84,7 +85,7 @@ class EnglishTestViewSet(viewsets.ModelViewSet):
 
         queryset = EnglishTest.objects.select_related("student")
 
-        if user.role == "AGENT":
+        if is_agent_or_admin(user):
             return queryset.all()
 
         if user.role == "STUDENT":
@@ -102,7 +103,7 @@ class EducationRecordViewSet(viewsets.ModelViewSet):
 
         queryset = EducationRecord.objects.select_related("student")
 
-        if user.role == "AGENT":
+        if is_agent_or_admin(user):
             return queryset.all()
 
         if user.role == "STUDENT":
@@ -120,7 +121,7 @@ class WorkExperienceViewSet(viewsets.ModelViewSet):
 
         queryset = WorkExperience.objects.select_related("student")
 
-        if user.role == "AGENT":
+        if is_agent_or_admin(user):
             return queryset.all()
 
         if user.role == "STUDENT":

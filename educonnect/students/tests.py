@@ -1,5 +1,9 @@
 
 from django.test import TestCase
+from rest_framework.test import APIClient
+
+from educonnect.users.models import User
+
 from .models import (
     Student,
     StudentIdentity,
@@ -55,3 +59,51 @@ class StudentModelTests(TestCase):
             job_title="Developer",
         )
         self.assertEqual(experience.job_title, "Developer")
+
+
+class StudentAPIPermissionTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="student@example.com",
+            password="test-password",
+            role=User.Role.STUDENT,
+        )
+        self.student = Student.objects.create(
+            user=self.user,
+            first_name="Test",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_student_can_only_list_their_own_profile(self):
+        Student.objects.create(first_name="Other")
+
+        response = self.client.get("/api/students/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [profile["id"] for profile in response.data],
+            [self.student.id],
+        )
+
+    def test_student_cannot_create_a_profile(self):
+        response = self.client.post(
+            "/api/students/",
+            {"first_name": "Another"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_student_cannot_create_an_identity_record(self):
+        response = self.client.post(
+            "/api/identities/",
+            {
+                "student": self.student.id,
+                "document_type": "Passport",
+                "document_number": "TEST-123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)

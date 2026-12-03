@@ -4,10 +4,9 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
-if [ -z "${POSTGRES_USER}" ]; then
-    base_postgres_image_default_user='postgres'
-    export POSTGRES_USER="${base_postgres_image_default_user}"
-fi
+export POSTGRES_USER="${POSTGRES_USER:-postgres}"
+export POSTGRES_HOST="${POSTGRES_HOST:-postgres}"
+export POSTGRES_PORT="${POSTGRES_PORT:-5432}"
 
 wait-for-it "${POSTGRES_HOST}:${POSTGRES_PORT}" -t 30
 

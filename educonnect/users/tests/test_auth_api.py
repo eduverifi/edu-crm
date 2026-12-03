@@ -27,7 +27,7 @@ class TestAuthApi:
             HTTP_X_CSRFTOKEN=self.csrf_token,
         )
 
-    def test_signup_creates_student_profile_and_sends_verification_email(self):
+    def test_signup_creates_student_profile_without_verification_email(self):
         response = self.post_json(
             "auth-signup",
             {
@@ -47,9 +47,9 @@ class TestAuthApi:
         assert user.name == "Asha Sharma"
         assert profile.first_name == "Asha"
         assert profile.email_address == user.email
-        assert not self.client.session.get("_auth_user_id")
-        assert len(mail.outbox) == 1
-        assert response.json()["verification_required"] is True
+        assert self.client.session.get("_auth_user_id") == str(user.pk)
+        assert not mail.outbox
+        assert response.json()["authenticated"] is True
 
     def test_signup_returns_field_errors_for_invalid_form(self):
         response = self.post_json(
@@ -77,7 +77,7 @@ class TestAuthApi:
 
         assert response.status_code == HTTPStatus.FORBIDDEN
 
-    def test_login_rejects_unverified_email(self):
+    def test_unverified_user_can_login(self):
         user = User.objects.create_user(
             email="asha@example.com",
             password="Strong-test-password-938!",
@@ -94,9 +94,8 @@ class TestAuthApi:
             {"email": user.email, "password": "Strong-test-password-938!"},
         )
 
-        assert response.status_code == HTTPStatus.FORBIDDEN
-        assert response.json()["verification_required"] is True
-        assert not self.client.session.get("_auth_user_id")
+        assert response.status_code == HTTPStatus.OK
+        assert self.client.session.get("_auth_user_id") == str(user.pk)
 
     def test_login_rejects_invalid_password(self):
         user = User.objects.create_user(

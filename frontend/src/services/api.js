@@ -1,3 +1,5 @@
+import axios from 'axios'
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/'
 
 export class ApiError extends Error {
@@ -16,23 +18,24 @@ async function csrfToken(base) {
 
   if (cookie) return decodeURIComponent(cookie.slice('csrftoken='.length))
 
-  const response = await fetch(`${base}csrf/`, {
-    headers: { Accept: 'application/json' },
-    credentials: 'include',
-  })
-  const contentType = response.headers.get('content-type') || ''
-  const payload = contentType.includes('application/json')
-    ? await response.json()
-    : await response.text()
-
-  if (!response.ok) {
-    throw new ApiError(responseMessage(payload, response.status), response.status, payload)
+  try {
+    const response = await axios.get(`${base}csrf/`, {
+      headers: { Accept: 'application/json' },
+      withCredentials: true,
+    })
+    if (typeof response.data?.csrfToken !== 'string' || !response.data.csrfToken) {
+      throw new ApiError('The CSRF endpoint returned no token.', response.status, response.data)
+    }
+    return response.data.csrfToken
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    const payload = error.response?.data
+    const status = error.response?.status
+    if (status) {
+      throw new ApiError(responseMessage(payload, status), status, payload)
+    }
+    throw error
   }
-  if (typeof payload?.csrfToken !== 'string' || !payload.csrfToken) {
-    throw new ApiError('The CSRF endpoint returned no token.', response.status, payload)
-  }
-
-  return payload.csrfToken
 }
 
 function responseMessage(payload, status) {
@@ -59,40 +62,37 @@ function responseMessage(payload, status) {
 export async function apiRequest(path, options = {}) {
   const method = options.method || 'GET'
   const base = API_BASE_URL.endsWith('/') ? API_BASE_URL : `${API_BASE_URL}/`
-  const headers = new Headers(options.headers || {})
-  headers.set('Accept', 'application/json')
+  const headers = { Accept: 'application/json', ...(options.headers || {}) }
 
-  const isFormData = options.body instanceof FormData
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
   if (options.body !== undefined && !isFormData) {
-    headers.set('Content-Type', 'application/json')
+    headers['Content-Type'] = 'application/json'
   }
 
   if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method.toUpperCase())) {
-    headers.set('X-CSRFToken', await csrfToken(base))
+    headers['X-CSRFToken'] = await csrfToken(base)
   }
 
   const endpoint = path.replace(/^\/+/, '')
-  const response = await fetch(`${base}${endpoint}`, {
-    ...options,
-    method,
-    headers,
-    credentials: 'include',
-    body:
-      options.body === undefined || isFormData
-        ? options.body
-        : JSON.stringify(options.body),
-  })
-
-  const contentType = response.headers.get('content-type') || ''
-  const payload = contentType.includes('application/json')
-    ? await response.json()
-    : await response.text()
-
-  if (!response.ok) {
-    throw new ApiError(responseMessage(payload, response.status), response.status, payload)
+  try {
+    const response = await axios.request({
+      url: `${base}${endpoint}`,
+      method,
+      headers,
+      withCredentials: true,
+      data: options.body,
+    })
+    return response.data
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const payload = error.response?.data
+      const status = error.response?.status
+      if (status) {
+        throw new ApiError(responseMessage(payload, status), status, payload)
+      }
+    }
+    throw error
   }
-
-  return payload
 }
 
 export function normalizeList(payload) {

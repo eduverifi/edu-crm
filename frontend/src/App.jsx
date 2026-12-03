@@ -3,17 +3,12 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import AppShell from './components/AppShell'
 import { AuthProvider } from './context/AuthProvider'
 import { useAuth } from './context/useAuth'
-import ApplicationDetailPage from './pages/ApplicationDetailPage'
-import ApplicationFormPage from './pages/ApplicationFormPage'
-import ApplicationsPage from './pages/ApplicationsPage'
 import DashboardPage from './pages/DashboardPage'
-import DocumentsPage from './pages/DocumentsPage'
 import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
 import StudentFormPage from './pages/StudentFormPage'
 import StudentProfilePage from './pages/StudentProfilePage'
 import StudentsPage from './pages/StudentsPage'
-import UnavailablePage from './pages/UnavailablePage'
 import UnsupportedRolePage from './pages/UnsupportedRolePage'
 import './App.css'
 
@@ -45,13 +40,6 @@ function WorkspaceRoutes() {
           <Route path="students/new" element={<StudentFormPage />} />
           <Route path="students/:id" element={<StudentProfilePage />} />
           <Route path="students/:id/edit" element={<StudentFormPage />} />
-          <Route path="applications/new" element={<ApplicationFormPage />} />
-        </Route>
-        <Route element={<RoleRoute roles={['AGENT', 'STUDENT']} />}>
-          <Route path="applications" element={<ApplicationsPage />} />
-          <Route path="applications/:id" element={<ApplicationDetailPage />} />
-          <Route path="documents" element={<DocumentsPage />} />
-          <Route path="universities" element={<UnavailablePage title="University management" requirements={['University and course models', 'Authorized list/detail APIs', 'Backend role and object permissions']} />} />
         </Route>
         <Route element={<RoleRoute roles={['STUDENT']} />}>
           <Route path="profile" element={<StudentProfilePage />} />

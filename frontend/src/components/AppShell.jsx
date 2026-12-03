@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import {
   Activity,
-  BookOpenCheck,
-  FileText,
-  GraduationCap,
   LayoutDashboard,
   Menu,
+  Plus,
   Users,
   X,
 } from 'lucide-react'
@@ -17,11 +15,7 @@ import { signOut } from '../services/authService'
 const pageTitles = {
   '/dashboard': 'Overview',
   '/students': 'Students',
-  '/applications': 'Applications',
-  '/documents': 'Identity records',
   '/profile': 'My profile',
-  '/universities': 'Universities',
-  '/users': 'User management',
 }
 
 export default function AppShell() {
@@ -41,22 +35,24 @@ export default function AppShell() {
   ).slice(0, 1).toUpperCase()
   const title =
     pageTitles[location.pathname] ||
-    (location.pathname.startsWith('/students/') ? 'Student profile' : 'Application')
+    (location.pathname === '/students/new'
+      ? 'Add new student'
+      : location.pathname.endsWith('/edit')
+        ? 'Edit student'
+        : location.pathname.startsWith('/students/')
+          ? 'Student profile'
+          : 'Student management')
 
   const navigation =
     role === 'AGENT'
       ? [
           { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
           { to: '/students', label: 'Students', icon: Users },
-          { to: '/applications', label: 'Applications', icon: FileText },
-          { to: '/documents', label: 'Identity records', icon: BookOpenCheck },
-          { to: '/universities', label: 'Universities', icon: GraduationCap, disabled: true },
+          { to: '/students/new', label: 'Add new student', icon: Plus },
         ]
       : [
           { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
           { to: '/profile', label: 'My profile', icon: Users },
-          { to: '/applications', label: 'My applications', icon: FileText },
-          { to: '/documents', label: 'Identity records', icon: BookOpenCheck },
         ]
 
   async function handleSignOut() {
@@ -100,27 +96,20 @@ export default function AppShell() {
 
         <div className="nav-caption">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
-          {navigation.map(({ to, label, icon: Icon, disabled }) =>
-            disabled ? (
-              <span className="nav-item nav-disabled" key={to} title="Backend API not available">
-                <Icon size={18} />
-                <span>{label}</span>
-                <small>Later</small>
-              </span>
-            ) : (
-              <NavLink
-                className={({ isActive }) =>
-                  `nav-item${isActive ? ' nav-active' : ''}`
-                }
-                key={to}
-                onClick={() => setSidebarOpen(false)}
-                to={to}
-              >
-                <Icon size={18} />
-                <span>{label}</span>
-              </NavLink>
-            ),
-          )}
+          {navigation.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              className={({ isActive }) =>
+                `nav-item${isActive ? ' nav-active' : ''}`
+              }
+              key={to}
+              onClick={() => setSidebarOpen(false)}
+              to={to}
+              end={to === '/students'}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
         </nav>
 
         <div className="sidebar-bottom">

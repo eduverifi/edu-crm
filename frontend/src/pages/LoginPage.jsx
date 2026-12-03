@@ -57,7 +57,7 @@ export default function LoginPage() {
         <p className="eyebrow">WELCOME BACK</p>
         <h1>Sign in to your workspace</h1>
         <p className="muted-copy">
-          Use your verified email address and password to continue.
+          Use your email address and password to continue.
         </p>
 
         {(sessionError || error) && (

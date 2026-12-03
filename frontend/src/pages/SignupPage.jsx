@@ -8,7 +8,7 @@ import { signUp } from '../services/authService'
 import UnsupportedRolePage from './UnsupportedRolePage'
 
 export default function SignupPage() {
-  const { loading, role } = useAuth()
+  const { loading, role, refresh } = useAuth()
   const navigate = useNavigate()
   const [details, setDetails] = useState({
     first_name: '',
@@ -44,6 +44,11 @@ export default function SignupPage() {
     setSubmitting(true)
     try {
       const response = await signUp(details)
+      if (response.authenticated) {
+        await refresh()
+        navigate('/dashboard', { replace: true })
+        return
+      }
       setSuccess(response)
     } catch (requestError) {
       setError(requestError.message)
@@ -67,16 +72,15 @@ export default function SignupPage() {
         {success ? (
           <div className="signup-success" role="status">
             <div className="login-icon"><CheckCircle2 size={25} /></div>
-            <p className="eyebrow">ONE MORE STEP</p>
-            <h1>Check your email</h1>
+            <p className="eyebrow">SIGN-UP COMPLETE</p>
+            <h1>Account created</h1>
             <p className="muted-copy">{success.detail}</p>
             <p className="auth-email">{success.email}</p>
             <p className="login-footnote">
-              Your student profile has been created. Verify your email before
-              signing in. Check your spam folder if the message is missing.
+              You can sign in now with the email address and password you registered.
             </p>
             <Link className="primary-button login-submit" to="/login">
-              Return to sign in <ArrowRight size={17} />
+              Sign in <ArrowRight size={17} />
             </Link>
           </div>
         ) : (
@@ -85,7 +89,7 @@ export default function SignupPage() {
             <p className="eyebrow">GET STARTED</p>
             <h1>Create a student account</h1>
             <p className="muted-copy">
-              Sign up as a student. We’ll email you a link to verify your address.
+              Sign up as a student and start using your account right away.
             </p>
 
             {error && <div className="auth-alert" role="alert">{error}</div>}

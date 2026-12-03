@@ -1,5 +1,12 @@
 import { apiRequest, normalizeList } from './api'
 
+const relatedEndpoints = {
+  identity_documents: 'identities/',
+  english_tests: 'english-tests/',
+  education_records: 'education/',
+  work_experiences: 'work-experience/',
+}
+
 export async function getStudents() {
   return normalizeList(await apiRequest('students/'))
 }
@@ -24,15 +31,8 @@ export function updateStudent(id, data) {
 }
 
 export async function getRelatedStudentRecords(id) {
-  const collections = [
-    ['identity_documents', 'identities/'],
-    ['english_tests', 'english-tests/'],
-    ['education_records', 'education/'],
-    ['work_experiences', 'work-experience/'],
-  ]
-
   const records = await Promise.all(
-    collections.map(async ([key, endpoint]) => [
+    Object.entries(relatedEndpoints).map(async ([key, endpoint]) => [
       key,
       normalizeList(await apiRequest(endpoint)).filter(
         (record) => String(record.student) === String(id),
@@ -41,4 +41,28 @@ export async function getRelatedStudentRecords(id) {
   )
 
   return Object.fromEntries(records)
+}
+
+export function createRelatedStudentRecord(collection, studentId, data) {
+  const endpoint = relatedEndpoints[collection]
+  if (!endpoint) throw new TypeError(`Unknown student record collection: ${collection}`)
+  return apiRequest(endpoint, {
+    method: 'POST',
+    body: { ...data, student: studentId },
+  })
+}
+
+export function updateRelatedStudentRecord(collection, id, data) {
+  const endpoint = relatedEndpoints[collection]
+  if (!endpoint) throw new TypeError(`Unknown student record collection: ${collection}`)
+  return apiRequest(`${endpoint}${encodeURIComponent(id)}/`, {
+    method: 'PATCH',
+    body: data,
+  })
+}
+
+export function deleteRelatedStudentRecord(collection, id) {
+  const endpoint = relatedEndpoints[collection]
+  if (!endpoint) throw new TypeError(`Unknown student record collection: ${collection}`)
+  return apiRequest(`${endpoint}${encodeURIComponent(id)}/`, { method: 'DELETE' })
 }

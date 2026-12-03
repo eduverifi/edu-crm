@@ -3,7 +3,6 @@ import json
 from allauth.account import app_settings as account_app_settings
 from allauth.account.forms import LoginForm
 from allauth.account.utils import complete_signup
-from django.conf import settings
 from django.contrib.auth import logout
 from django.db import transaction
 from django.http import HttpRequest
@@ -70,11 +69,7 @@ def auth_login(request: HttpRequest) -> JsonResponse:
     if not request.user.is_authenticated:
         return JsonResponse(
             {
-                "detail": (
-                    "Verify your email address using the confirmation link "
-                    "before signing in."
-                ),
-                "verification_required": True,
+                "detail": "Could not establish an authenticated session.",
             },
             status=403,
         )
@@ -100,8 +95,8 @@ def auth_signup(request: HttpRequest) -> JsonResponse:
             return JsonResponse(
                 {
                     "detail": (
-                        "If the details are eligible, an email with next steps "
-                        "will be sent."
+                        "If the details are eligible, the account can be used "
+                        "to sign in."
                     ),
                 },
                 status=202,
@@ -115,14 +110,9 @@ def auth_signup(request: HttpRequest) -> JsonResponse:
 
     return JsonResponse(
         {
-            "detail": (
-                "Your account has been created. Check your email to verify "
-                "your address before signing in."
-            ),
+            "detail": "Your account has been created and is ready to use.",
             "email": user.email,
-            "verification_required": (
-                settings.ACCOUNT_EMAIL_VERIFICATION == "mandatory"
-            ),
+            "authenticated": request.user.is_authenticated,
         },
         status=201,
     )

@@ -1,0 +1,755 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+University Dashboard | EduConnect
+{% endblock title %}
+
+{% block css %}
+{{ block.super }}
+
+<style>
+    .ud-app {
+        min-height: 100vh;
+        background: #f4f7fb;
+        color: #253858;
+    }
+
+    .ud-topbar {
+        min-height: 72px;
+        background: #ffffff;
+        border-bottom: 1px solid #e8edf4;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 28px;
+    }
+
+    .ud-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: #172e50;
+    }
+
+    .ud-brand-icon {
+        width: 42px;
+        height: 42px;
+        background: #2563eb;
+        color: white;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 21px;
+    }
+
+    .ud-brand-name {
+        font-weight: 800;
+        letter-spacing: 1px;
+        font-size: 17px;
+    }
+
+    .ud-brand-subtitle {
+        display: block;
+        font-size: 11px;
+        color: #8492a6;
+        font-weight: 500;
+        letter-spacing: 0;
+    }
+
+    .ud-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .ud-shell {
+        display: flex;
+        min-height: calc(100vh - 72px);
+    }
+
+    .ud-sidebar {
+        width: 245px;
+        flex-shrink: 0;
+        background: #ffffff;
+        border-right: 1px solid #e8edf4;
+        padding: 28px 17px;
+    }
+
+    .ud-sidebar-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #94a3b8;
+        letter-spacing: 1px;
+        margin: 0 12px 15px;
+    }
+
+    .ud-nav-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 9px;
+        text-decoration: none;
+        color: #64748b;
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 6px;
+        transition: 0.2s;
+    }
+
+    .ud-nav-link:hover,
+    .ud-nav-link.active {
+        background: #edf4ff;
+        color: #2563eb;
+    }
+
+    .ud-nav-link.active {
+        font-weight: 700;
+    }
+
+    .ud-nav-icon {
+        width: 25px;
+        text-align: center;
+        font-size: 17px;
+    }
+
+    .ud-nav-disabled {
+        opacity: 0.55;
+        cursor: default;
+    }
+
+    .ud-coming-tag {
+        margin-left: auto;
+        font-size: 9px;
+        font-weight: 700;
+    }
+
+    .ud-main {
+        flex: 1;
+        min-width: 0;
+        padding: 32px;
+    }
+
+    .ud-welcome {
+        margin-bottom: 25px;
+    }
+
+    .ud-welcome h1 {
+        color: #172e50;
+        font-size: 26px;
+        font-weight: 750;
+        margin-bottom: 6px;
+    }
+
+    .ud-welcome p {
+        color: #7b8798;
+        margin: 0;
+    }
+
+    .ud-hero {
+        background: linear-gradient(125deg, #173565, #2563c9);
+        color: #ffffff;
+        border-radius: 15px;
+        padding: 30px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 32px;
+        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.13);
+    }
+
+    .ud-hero-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        color: #c6d9ff;
+        margin-bottom: 10px;
+    }
+
+    .ud-hero h2 {
+        font-size: 28px;
+        font-weight: 750;
+        margin-bottom: 8px;
+    }
+
+    .ud-hero p {
+        margin: 0;
+        color: #d9e6ff;
+        font-size: 14px;
+    }
+
+    .ud-status-box {
+        min-width: 125px;
+        text-align: center;
+        padding: 14px 18px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.13);
+    }
+
+    .ud-status-box small {
+        display: block;
+        color: #d9e6ff;
+        margin-bottom: 6px;
+    }
+
+    .ud-status-box strong {
+        font-size: 15px;
+    }
+
+    .ud-section-title {
+        font-size: 18px;
+        color: #172e50;
+        font-weight: 700;
+        margin-bottom: 18px;
+    }
+
+    .ud-work-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 32px;
+    }
+
+    .ud-work-card {
+        background: white;
+        border: 1px solid #e9eef5;
+        border-radius: 13px;
+        padding: 20px;
+        min-height: 170px;
+        color: inherit;
+        text-decoration: none;
+        display: block;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    a.ud-work-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 24px rgba(30, 64, 110, 0.09);
+        color: inherit;
+    }
+
+    .ud-work-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        background: #edf4ff;
+        color: #2563eb;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 19px;
+        font-weight: 700;
+        margin-bottom: 17px;
+    }
+
+    .ud-work-card h3 {
+        font-size: 15px;
+        font-weight: 700;
+        color: #253858;
+        margin-bottom: 7px;
+    }
+
+    .ud-work-card p {
+        font-size: 12px;
+        color: #8793a5;
+        margin-bottom: 12px;
+    }
+
+    .ud-card-tag {
+        font-size: 10px;
+        font-weight: 700;
+        color: #2563eb;
+    }
+
+    .ud-card-tag.soon {
+        color: #8b96a7;
+    }
+
+    .ud-bottom-grid {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 18px;
+    }
+
+    .ud-panel {
+        background: #ffffff;
+        border: 1px solid #e9eef5;
+        border-radius: 13px;
+        padding: 24px;
+    }
+
+    .ud-panel h3 {
+        font-size: 16px;
+        font-weight: 700;
+        color: #253858;
+        margin-bottom: 20px;
+    }
+
+    .ud-info-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 13px 0;
+        border-bottom: 1px solid #edf0f5;
+        font-size: 13px;
+    }
+
+    .ud-info-row:last-child {
+        border-bottom: 0;
+    }
+
+    .ud-info-label {
+        color: #8a96a8;
+    }
+
+    .ud-info-value {
+        color: #334155;
+        font-weight: 600;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .ud-tip {
+        background: #f0f6ff;
+        color: #36547e;
+        padding: 17px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .ud-footer {
+        text-align: center;
+        color: #9aa5b4;
+        font-size: 11px;
+        padding: 25px 10px 5px;
+    }
+
+    @media (max-width: 1100px) {
+        .ud-work-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 768px) {
+        .ud-shell {
+            display: block;
+        }
+
+        .ud-sidebar {
+            width: 100%;
+            padding: 12px;
+            border-right: 0;
+            border-bottom: 1px solid #e8edf4;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .ud-sidebar-label {
+            width: 100%;
+            margin: 5px 7px;
+        }
+
+        .ud-nav-link {
+            margin: 0;
+            padding: 9px;
+            font-size: 12px;
+        }
+
+        .ud-main {
+            padding: 20px 15px;
+        }
+
+        .ud-hero {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 23px;
+        }
+
+        .ud-bottom-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .ud-topbar {
+            padding: 12px 15px;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .ud-work-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .ud-welcome h1 {
+            font-size: 22px;
+        }
+
+        .ud-hero h2 {
+            font-size: 23px;
+        }
+
+        .ud-brand-subtitle {
+            display: none;
+        }
+
+        .ud-info-row {
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .ud-info-value {
+            text-align: left;
+        }
+    }
+</style>
+{% endblock css %}
+
+
+{% block body %}
+
+<div class="ud-app">
+
+    <!-- Top Navigation -->
+    <header class="ud-topbar">
+
+        <a href="{% url 'universities:dashboard' %}" class="ud-brand">
+
+            <div class="ud-brand-icon">E</div>
+
+            <div>
+                <span class="ud-brand-name">EDUCONNECT</span>
+                <span class="ud-brand-subtitle">University Portal</span>
+            </div>
+
+        </a>
+
+        <div class="ud-top-actions">
+
+            <span class="text-muted small d-none d-md-inline">
+                {{ request.user.email }}
+            </span>
+
+            <a href="{% url 'universities:profile' %}"
+               class="btn btn-primary btn-sm">
+                Edit Profile
+            </a>
+
+            <form method="POST" action="{% url 'universities:logout' %}">
+                {% csrf_token %}
+
+                <button type="submit" class="btn btn-outline-danger btn-sm">
+                    Logout
+                </button>
+            </form>
+
+        </div>
+
+    </header>
+
+
+    <div class="ud-shell">
+
+        <!-- Sidebar -->
+        <aside class="ud-sidebar">
+
+            <div class="ud-sidebar-label">WORKSPACE</div>
+
+            <a href="{% url 'universities:dashboard' %}"
+               class="ud-nav-link active">
+
+                <span class="ud-nav-icon">⌂</span>
+                Dashboard
+
+            </a>
+
+            <a href="{% url 'universities:profile' %}"
+               class="ud-nav-link">
+
+                <span class="ud-nav-icon">♙</span>
+                University Profile
+
+            </a>
+
+            <a href="{% url 'departments:list' %}"
+                class="ud-nav-link">
+
+                    <span class="ud-nav-icon">▤</span>
+                    Departments
+
+                </a>
+
+            <span class="ud-nav-link ud-nav-disabled" aria-disabled="true">
+                <span class="ud-nav-icon">▣</span>
+                Courses
+                <span class="ud-coming-tag">SOON</span>
+            </span>
+
+            <span class="ud-nav-link ud-nav-disabled" aria-disabled="true">
+                <span class="ud-nav-icon">▧</span>
+                Applications
+                <span class="ud-coming-tag">SOON</span>
+            </span>
+
+            <span class="ud-nav-link ud-nav-disabled" aria-disabled="true">
+                <span class="ud-nav-icon">▥</span>
+                Documents
+                <span class="ud-coming-tag">SOON</span>
+            </span>
+
+        </aside>
+
+
+        <!-- Main Content -->
+        <main class="ud-main">
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-success alert-dismissible fade show">
+                        {{ message }}
+
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="alert"
+                                aria-label="Close">
+                        </button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+
+            <!-- Welcome -->
+            <div class="ud-welcome">
+
+                <h1>Welcome back!</h1>
+
+                <p>
+                    Manage your university operations from one place.
+                </p>
+
+            </div>
+
+
+            <!-- University Overview -->
+            <section class="ud-hero">
+
+                <div>
+
+                    <div class="ud-hero-label">
+                        UNIVERSITY OVERVIEW
+                    </div>
+
+                    <h2>{{ university.name }}</h2>
+
+                    <p>
+                        {{ university.city|default:"City not provided" }},
+                        {{ university.country|default:"Country not provided" }}
+                    </p>
+
+                </div>
+
+                <div class="ud-status-box">
+
+                    <small>Account Status</small>
+
+                    <strong>
+                        {{ university.get_status_display }}
+                    </strong>
+
+                </div>
+
+            </section>
+
+
+            <!-- Workspace Cards -->
+            <h3 class="ud-section-title">
+                University Workspace
+            </h3>
+
+            <div class="ud-work-grid">
+
+                <a href="{% url 'universities:profile' %}"
+                   class="ud-work-card">
+
+                    <div class="ud-work-icon">P</div>
+
+                    <h3>University Profile</h3>
+
+                    <p>
+                        Manage institutional details and contact information.
+                    </p>
+
+                    <span class="ud-card-tag">
+                        VIEW & EDIT →
+                    </span>
+
+                </a>
+
+
+                <a href="{% url 'departments:list' %}"
+                    class="ud-work-card">
+
+                        <div class="ud-work-icon">D</div>
+
+                        <h3>Departments</h3>
+
+                        <p>
+                            Organize and manage academic departments.
+                        </p>
+
+                        <span class="ud-card-tag">
+                            MANAGE DEPARTMENTS →
+                        </span>
+
+                    </a>
+
+
+                <div class="ud-work-card">
+
+                    <div class="ud-work-icon">C</div>
+
+                    <h3>Courses</h3>
+
+                    <p>
+                        Manage academic programs and course details.
+                    </p>
+
+                    <span class="ud-card-tag soon">
+                        COMING SOON
+                    </span>
+
+                </div>
+
+
+                <div class="ud-work-card">
+
+                    <div class="ud-work-icon">A</div>
+
+                    <h3>Applications</h3>
+
+                    <p>
+                        Review applicant applications received from agents.
+                    </p>
+
+                    <span class="ud-card-tag soon">
+                        COMING SOON
+                    </span>
+
+                </div>
+
+            </div>
+
+
+            <!-- Information Section -->
+            <div class="ud-bottom-grid">
+
+                <section class="ud-panel">
+
+                    <h3>Institution Information</h3>
+
+                    <div class="ud-info-row">
+
+                        <span class="ud-info-label">Official Email</span>
+
+                        <span class="ud-info-value">
+                            {{ university.official_email|default:"Not provided" }}
+                        </span>
+
+                    </div>
+
+
+                    <div class="ud-info-row">
+
+                        <span class="ud-info-label">Phone Number</span>
+
+                        <span class="ud-info-value">
+                            {{ university.phone_number|default:"Not provided" }}
+                        </span>
+
+                    </div>
+
+
+                    <div class="ud-info-row">
+
+                        <span class="ud-info-label">Website</span>
+
+                        <span class="ud-info-value">
+                            {% if university.website %}
+                                <a href="{{ university.website }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer">
+                                    Visit Website
+                                </a>
+                            {% else %}
+                                Not provided
+                            {% endif %}
+                        </span>
+
+                    </div>
+
+
+                    <div class="ud-info-row">
+
+                        <span class="ud-info-label">Registration Number</span>
+
+                        <span class="ud-info-value">
+                            {{ university.registration_number|default:"Not provided" }}
+                        </span>
+
+                    </div>
+
+
+                    <div class="ud-info-row">
+
+                        <span class="ud-info-label">Address</span>
+
+                        <span class="ud-info-value">
+                            {{ university.address_line_1|default:"Not provided" }}
+                        </span>
+
+                    </div>
+
+                </section>
+
+
+                <section class="ud-panel">
+
+                    <h3>Getting Started</h3>
+
+                    <div class="ud-tip">
+
+                        <strong>Complete your university information.</strong>
+
+                        <p class="mb-3 mt-2">
+                            Keep your institutional details, contact information
+                            and address up to date.
+                        </p>
+
+                        <a href="{% url 'universities:profile' %}"
+                           class="btn btn-primary btn-sm">
+                            Update University Profile
+                        </a>
+
+                    </div>
+
+                </section>
+
+            </div>
+
+
+            <div class="ud-footer">
+                © EduConnect University Portal
+            </div>
+
+        </main>
+
+    </div>
+
+</div>
+
+{% endblock body %}

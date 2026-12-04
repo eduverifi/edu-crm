@@ -1,0 +1,161 @@
+import { useState } from 'react'
+import {
+  Activity,
+  LayoutDashboard,
+  Menu,
+  Plus,
+  Users,
+  X,
+} from 'lucide-react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+
+import { useAuth } from '../context/useAuth'
+import { signOut } from '../services/authService'
+
+const pageTitles = {
+  '/dashboard': 'Overview',
+  '/students': 'Students',
+  '/profile': 'My profile',
+}
+
+export default function AppShell() {
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
+  const { role, profile, user, refresh } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const displayName =
+    `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
+    user?.name ||
+    user?.email ||
+    'Account'
+  const avatarInitial = (
+    profile?.first_name || user?.name || user?.email || role || 'U'
+  ).slice(0, 1).toUpperCase()
+  const title =
+    pageTitles[location.pathname] ||
+    (location.pathname === '/students/new'
+      ? 'Add new student'
+      : location.pathname.endsWith('/edit')
+        ? 'Edit student'
+        : location.pathname.startsWith('/students/')
+          ? 'Student profile'
+          : 'Student management')
+
+  const navigation =
+    role === 'AGENT'
+      ? [
+          { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+          { to: '/students', label: 'Students', icon: Users },
+          { to: '/students/new', label: 'Add new student', icon: Plus },
+        ]
+      : [
+          { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+          { to: '/profile', label: 'My profile', icon: Users },
+        ]
+
+  async function handleSignOut() {
+    setLogoutError('')
+    setSigningOut(true)
+    try {
+        await signOut()
+        await refresh()
+        navigate('/login', { replace: true })
+    } catch (error) {
+        setLogoutError(error.message)
+    } finally {
+        setSigningOut(false)
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      {sidebarOpen && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+        <div className="brand">
+          <span className="brand-mark">E</span>
+          <span>
+            <strong>EduConnect</strong>
+            <small>STUDENT CRM</small>
+          </span>
+          <button
+            className="icon-button sidebar-close"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="nav-caption">WORKSPACE</div>
+        <nav className="side-nav" aria-label="Main navigation">
+          {navigation.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              className={({ isActive }) =>
+                `nav-item${isActive ? ' nav-active' : ''}`
+              }
+              key={to}
+              onClick={() => setSidebarOpen(false)}
+              to={to}
+              end={to === '/students'}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="secure-note">
+            <Activity size={17} />
+            <span>Data is loaded from your authorized Django session.</span>
+          </div>
+          {logoutError && <p className="logout-error" role="alert">{logoutError}</p>}
+          <button
+            className="nav-item signout-link"
+            disabled={signingOut}
+            onClick={handleSignOut}
+            type="button"
+          >
+            <X size={18} />
+            <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+          </button>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <button
+            className="icon-button menu-button"
+            aria-label="Open navigation"
+            onClick={() => setSidebarOpen(true)}
+          >
+            <Menu size={21} />
+          </button>
+          <div className="breadcrumbs">
+            <span>Workspace</span>
+            <span className="breadcrumb-divider">/</span>
+            <strong>{title}</strong>
+          </div>
+          <div className="topbar-user">
+            <div className="avatar">{avatarInitial}</div>
+            <div className="topbar-user-copy">
+              <strong>{displayName}</strong>
+              <span>{user?.role?.toLowerCase() || role?.toLowerCase()}</span>
+            </div>
+          </div>
+        </header>
+        <div className="page-content">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  )
+}

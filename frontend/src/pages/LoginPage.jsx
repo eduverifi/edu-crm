@@ -1,0 +1,111 @@
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+
+import { LoadingState } from '../components/Feedback'
+import { useAuth } from '../context/useAuth'
+import { signIn } from '../services/authService'
+import UnsupportedRolePage from './UnsupportedRolePage'
+
+export default function LoginPage() {
+  const { loading, error: sessionError, role, refresh } = useAuth()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (role === 'AGENT' || role === 'STUDENT') {
+      navigate('/dashboard', { replace: true })
+    }
+  }, [role, navigate])
+
+  if (loading) return <LoadingState label="Checking your secure session…" />
+  if (role === 'UNSUPPORTED') return <UnsupportedRolePage />
+  if (role) return <LoadingState label="Opening your workspace…" />
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setFieldErrors({})
+    setSubmitting(true)
+    try {
+      await signIn({ email, password })
+      await refresh()
+      navigate('/dashboard', { replace: true })
+    } catch (requestError) {
+      setError(requestError.message)
+      setFieldErrors(requestError.payload?.errors || {})
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="brand login-brand">
+          <span className="brand-mark">E</span>
+          <span>
+            <strong>EduConnect</strong>
+            <small>STUDENT CRM</small>
+          </span>
+        </div>
+        <div className="login-icon"><ShieldCheck size={25} /></div>
+        <p className="eyebrow">WELCOME BACK</p>
+        <h1>Sign in to your workspace</h1>
+        <p className="muted-copy">
+          Use your email address and password to continue.
+        </p>
+
+        {(sessionError || error) && (
+          <div className="auth-alert" role="alert">
+            {error || sessionError}
+          </div>
+        )}
+
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <label className="form-field" htmlFor="login-email">
+            <span>Email address <b>*</b></span>
+            <input
+              autoComplete="email"
+              id="login-email"
+              name="email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+            {fieldErrors.login?.[0] && (
+              <small className="auth-field-error">{fieldErrors.login[0]}</small>
+            )}
+          </label>
+          <label className="form-field" htmlFor="login-password">
+            <span>Password <b>*</b></span>
+            <input
+              autoComplete="current-password"
+              id="login-password"
+              name="password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+            {fieldErrors.password?.[0] && (
+              <small className="auth-field-error">{fieldErrors.password[0]}</small>
+            )}
+          </label>
+          <button className="primary-button login-submit" disabled={submitting} type="submit">
+            {submitting ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} />
+          </button>
+        </form>
+
+        <p className="auth-switch">
+          New to EduConnect? <Link to="/signup">Create a student account</Link>
+        </p>
+      </section>
+    </main>
+  )
+}

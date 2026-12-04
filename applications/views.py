@@ -3,11 +3,14 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from educonnect.students.models import Student
+
 from .models import Application, ApplicationStatusHistory
+from .permissions import IsAgentOrAdmin
+from .permissions import IsApplicationReadOnlyOrAgentAdmin
 
 from .serializers import (
     ApplicationSerializer,
@@ -17,18 +20,33 @@ from .serializers import (
 
 
 class ApplicationListCreateAPIView(generics.ListCreateAPIView):
-
     queryset = Application.objects.all()
     serializer_class = ApplicationSerializer
-    permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAgentOrAdmin()]
+        return [IsApplicationReadOnlyOrAgentAdmin()]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_superuser or user.role in {"AGENT", "ADMIN"}:
+            return Application.objects.all()
+
+        if user.role == "STUDENT":
+            student_ids = Student.objects.filter(user=user).values_list(
+                "id",
+                flat=True,
+            )
+            return Application.objects.filter(student_id__in=student_ids)
+
+        return Application.objects.none()
 
 
 class ApplicationStatusUpdateAPIView(APIView):
-
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAgentOrAdmin]
 
     def patch(self, request, pk):
-
         application = get_object_or_404(Application, pk=pk)
 
         serializer = ApplicationStatusUpdateSerializer(
@@ -70,17 +88,29 @@ class ApplicationStatusUpdateAPIView(APIView):
 
 
 class ApplicationStatusHistoryListAPIView(generics.ListAPIView):
-
     serializer_class = ApplicationStatusHistorySerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsApplicationReadOnlyOrAgentAdmin]
 
     def get_queryset(self):
-
         application = get_object_or_404(
-            Application,
-            pk=self.kwargs["pk"]
+            self._get_accessible_applications(),
+            pk=self.kwargs["pk"],
         )
 
         return ApplicationStatusHistory.objects.filter(
             application=application
         ).order_by("-changed_at")
+
+    def _get_accessible_applications(self):
+        user = self.request.user
+        if user.is_superuser or user.role in {"AGENT", "ADMIN"}:
+            return Application.objects.all()
+
+        if user.role == "STUDENT":
+            student_ids = Student.objects.filter(user=user).values_list(
+                "id",
+                flat=True,
+            )
+            return Application.objects.filter(student_id__in=student_ids)
+
+        return Application.objects.none()

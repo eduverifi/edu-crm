@@ -1,8 +1,18 @@
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import Login from './pages/Login'
 import AdminDashboard from './modules/admin/pages/AdminDashboard'
+import AppShell from './components/AppShell'
+import { AuthProvider } from './context/AuthProvider'
+import { useAuth } from './context/useAuth'
+import DashboardPage from './pages/DashboardPage'
+import LoginPage from './pages/LoginPage'
+import SignupPage from './pages/SignupPage'
+import StudentFormPage from './pages/StudentFormPage'
+import StudentProfilePage from './pages/StudentProfilePage'
+import StudentsPage from './pages/StudentsPage'
+import UnsupportedRolePage from './pages/UnsupportedRolePage'
 import './App.css'
+import './HomePage.css'
 
 function HomePage() {
   return (
@@ -10,7 +20,7 @@ function HomePage() {
 
       {/* Navigation */}
       <header className="navbar">
-        <a href="/" className="brand">
+        <a href="/welcome" className="brand">
           <span className="brand-icon">E</span>
           EDUCONNECT
         </a>
@@ -140,12 +150,50 @@ function HomePage() {
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/admin/dashboard" element={<AdminDashboard />} />
-      </Routes>
+      <AuthProvider>
+        <WorkspaceRoutes />
+      </AuthProvider>
     </BrowserRouter>
+  )
+}
+
+function ProtectedLayout() {
+  const { loading, role } = useAuth()
+
+  if (loading) return <div className="app-loading">Connecting to EduConnect…</div>
+  if (role === 'UNSUPPORTED') return <UnsupportedRolePage />
+  if (!role) return <LoginPage />
+
+  return <AppShell />
+}
+
+function RoleRoute({ roles }) {
+  const { role } = useAuth()
+  return roles.includes(role) ? <Outlet /> : <Navigate to="/dashboard" replace />
+}
+
+function WorkspaceRoutes() {
+  return (
+    <Routes>
+      <Route path="/welcome" element={<HomePage />} />
+      <Route path="/admin/dashboard" element={<AdminDashboard />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/" element={<ProtectedLayout />}>
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="dashboard" element={<DashboardPage />} />
+        <Route element={<RoleRoute roles={['AGENT']} />}>
+          <Route path="students" element={<StudentsPage />} />
+          <Route path="students/new" element={<StudentFormPage />} />
+          <Route path="students/:id" element={<StudentProfilePage />} />
+          <Route path="students/:id/edit" element={<StudentFormPage />} />
+        </Route>
+        <Route element={<RoleRoute roles={['STUDENT']} />}>
+          <Route path="profile" element={<StudentProfilePage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Route>
+    </Routes>
   )
 }
 

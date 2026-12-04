@@ -1,32 +1,23 @@
 
-const API_BASE_URL = "http://localhost:8001/api/applications/";
+import { apiRequest, normalizeList } from './api'
 
-export async function getApplications(token) {
-  const response = await fetch(API_BASE_URL, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error("Unable to fetch applications");
-  }
-
-  return response.json();
+export async function getApplications() {
+  return normalizeList(await apiRequest('applications/'))
 }
 
-export async function getApplicationHistory(id, token) {
-  const response = await fetch(`${API_BASE_URL}${id}/history/`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-  });
+export function createApplication(data) {
+  return apiRequest('applications/', { method: 'POST', body: data })
+}
 
-  if (!response.ok) {
-    throw new Error("Unable to fetch application history");
-  }
+export async function getApplicationHistory(id) {
+  return normalizeList(
+    await apiRequest(`applications/${encodeURIComponent(id)}/history/`),
+  )
+}
 
-  return response.json();
+export function updateApplicationStatus(id, data) {
+  return apiRequest(`applications/${encodeURIComponent(id)}/status/`, {
+    method: 'PATCH',
+    body: data,
+  })
 }

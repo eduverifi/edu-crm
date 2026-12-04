@@ -2,24 +2,28 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
+def is_agent_or_admin(user):
+    return (
+        user.is_authenticated
+        and (
+            user.is_superuser
+            or user.role in {"AGENT", "ADMIN"}
+        )
+    )
+
+
 class IsAgent(BasePermission):
-    """Allow access only to authenticated agents."""
+    """Allow access to authenticated agents and administrators."""
 
     def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated
-            and request.user.role == "AGENT"
-        )
+        return is_agent_or_admin(request.user)
 
 
 class IsStudent(BasePermission):
     """Allow access only to authenticated students."""
 
     def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated
-            and request.user.role == "STUDENT"
-        )
+        return request.user.is_authenticated and request.user.role == "STUDENT"
 
 
 class IsAgentOrReadOnlyStudent(BasePermission):
@@ -31,16 +35,20 @@ class IsAgentOrReadOnlyStudent(BasePermission):
     def has_permission(self, request, view):
         user = request.user
 
+        if is_agent_or_admin(user):
+            return True
+
         return (
             user.is_authenticated
-            and user.role in ["AGENT", "STUDENT"]
+            and user.role == "STUDENT"
+            and request.method in SAFE_METHODS
         )
 
     def has_object_permission(self, request, view, obj):
         user = request.user
 
         # Agents can access all student-related objects.
-        if user.role == "AGENT":
+        if is_agent_or_admin(user):
             return True
 
         # Students can only perform read operations.

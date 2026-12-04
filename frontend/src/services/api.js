@@ -1,0 +1,102 @@
+import axios from 'axios'
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/'
+
+export class ApiError extends Error {
+  constructor(message, status, payload) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.payload = payload
+  }
+}
+
+async function csrfToken(base) {
+  const cookie = document.cookie
+    .split('; ')
+    .find((item) => item.startsWith('csrftoken='))
+
+  if (cookie) return decodeURIComponent(cookie.slice('csrftoken='.length))
+
+  try {
+    const response = await axios.get(`${base}csrf/`, {
+      headers: { Accept: 'application/json' },
+      withCredentials: true,
+    })
+    if (typeof response.data?.csrfToken !== 'string' || !response.data.csrfToken) {
+      throw new ApiError('The CSRF endpoint returned no token.', response.status, response.data)
+    }
+    return response.data.csrfToken
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    const payload = error.response?.data
+    const status = error.response?.status
+    if (status) {
+      throw new ApiError(responseMessage(payload, status), status, payload)
+    }
+    throw error
+  }
+}
+
+function responseMessage(payload, status) {
+  if (typeof payload === 'string') return payload
+  if (payload?.detail) return payload.detail
+  if (payload && typeof payload === 'object') {
+    return Object.entries(payload)
+      .map(([field, messages]) => {
+        const detail = Array.isArray(messages)
+          ? messages
+              .map((message) =>
+                typeof message === 'string' ? message : message?.message,
+              )
+              .filter(Boolean)
+              .join(' ')
+          : messages
+        return `${field}: ${detail}`
+      })
+      .join(' ')
+  }
+  return `Request failed (${status}).`
+}
+
+export async function apiRequest(path, options = {}) {
+  const method = options.method || 'GET'
+  const base = API_BASE_URL.endsWith('/') ? API_BASE_URL : `${API_BASE_URL}/`
+  const headers = { Accept: 'application/json', ...(options.headers || {}) }
+
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  if (options.body !== undefined && !isFormData) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method.toUpperCase())) {
+    headers['X-CSRFToken'] = await csrfToken(base)
+  }
+
+  const endpoint = path.replace(/^\/+/, '')
+  try {
+    const response = await axios.request({
+      url: `${base}${endpoint}`,
+      method,
+      headers,
+      withCredentials: true,
+      data: options.body,
+    })
+    return response.data
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const payload = error.response?.data
+      const status = error.response?.status
+      if (status) {
+        throw new ApiError(responseMessage(payload, status), status, payload)
+      }
+    }
+    throw error
+  }
+}
+
+export function normalizeList(payload) {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.results)) return payload.results
+  throw new TypeError('Expected a list response from the EduConnect API.')
+}

@@ -1,10 +1,26 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.middleware.csrf import get_token
 from django.urls import include
 from django.urls import path
 from django.views import defaults as default_views
 from django.views.generic import TemplateView
+from rest_framework.decorators import api_view
+from rest_framework.decorators import permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from educonnect.users.api_views import auth_login
+from educonnect.users.api_views import auth_logout
+from educonnect.users.api_views import auth_session
+from educonnect.users.api_views import auth_signup
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def csrf_token(request):
+    return Response({"csrfToken": get_token(request)})
 
 urlpatterns = [
     path("", TemplateView.as_view(template_name="pages/home.html"), name="home"),
@@ -23,6 +39,13 @@ urlpatterns = [
     # User management
     path("users/", include("educonnect.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
+    path("api/csrf/", csrf_token, name="csrf-token"),
+    path("api/auth/session/", auth_session, name="auth-session"),
+    path("api/auth/login/", auth_login, name="auth-login"),
+    path("api/auth/signup/", auth_signup, name="auth-signup"),
+    path("api/auth/logout/", auth_logout, name="auth-logout"),
+    path("api/", include("educonnect.students.urls")),
+    path("api/applications/", include("applications.urls")),
     # Your stuff: custom urls includes go here
     # ...
     # Media files

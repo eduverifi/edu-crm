@@ -44,6 +44,17 @@ urlpatterns = [
     path("api/auth/login/", auth_login, name="auth-login"),
     path("api/auth/signup/", auth_signup, name="auth-signup"),
     path("api/auth/logout/", auth_logout, name="auth-logout"),
+    # Department management
+    path(
+        "university/departments/",
+        include("educonnect.departments.urls", namespace="departments"),
+    ),
+
+    # University management
+    path(
+        "university/",
+        include("educonnect.universities.urls", namespace="universities"),
+    ),
     path("api/", include("educonnect.students.urls")),
     path("api/applications/", include("applications.urls")),
     # Your stuff: custom urls includes go here

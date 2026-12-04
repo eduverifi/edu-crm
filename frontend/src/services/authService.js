@@ -17,8 +17,8 @@ export async function identifyCurrentRole() {
     return { role: 'STUDENT', profile, user }
   }
 
-  if (user.role === 'AGENT' || user.role === 'ADMIN') {
-    return { role: 'AGENT', profile: null, user }
+  if (['AGENT', 'ADMIN', 'UNIVERSITY'].includes(user.role)) {
+    return { role: user.role, profile: null, user }
   }
 
   return { role: 'UNSUPPORTED', profile: null, user }

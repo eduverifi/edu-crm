@@ -5,6 +5,8 @@ from django.middleware.csrf import get_token
 from django.urls import include
 from django.urls import path
 from django.views import defaults as default_views
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import TemplateView
 from rest_framework.decorators import api_view
 from rest_framework.decorators import permission_classes
@@ -17,10 +19,15 @@ from educonnect.users.api_views import auth_session
 from educonnect.users.api_views import auth_signup
 
 
+@never_cache
+@ensure_csrf_cookie
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def csrf_token(request):
-    return Response({"csrfToken": get_token(request)})
+    response = Response({"csrfToken": get_token(request)})
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return response
+
 
 urlpatterns = [
     path("", TemplateView.as_view(template_name="pages/home.html"), name="home"),
@@ -32,11 +39,6 @@ urlpatterns = [
     # Django Admin, use {% url 'admin:index' %}
     path(settings.ADMIN_URL, admin.site.urls),
     # User management
-    # path("users/", include("educonnect.users.urls", namespace="users")),
-    # path("accounts/", include("allauth.urls")),
-
-    # User management
-    # User management
     path("users/", include("educonnect.users.urls", namespace="users")),
     path("accounts/", include("allauth.urls")),
     path("api/csrf/", csrf_token, name="csrf-token"),
@@ -45,49 +47,29 @@ urlpatterns = [
     path("api/auth/signup/", auth_signup, name="auth-signup"),
     path("api/auth/logout/", auth_logout, name="auth-logout"),
     # Department management
-    path(
-        "university/departments/",
-        include("educonnect.departments.urls", namespace="departments"),
-
-    ),
+    path("university/departments/", include("educonnect.departments.urls", namespace="departments")),
     path(
         "api/universities/",
-        include(
-            ("educonnect.universities.api_urls", "universities_api"),
-            namespace="universities_api",
-        ),
+        include(("educonnect.universities.api_urls", "universities_api"), namespace="universities_api"),
     ),
     path(
         "api/departments/",
-        include(
-            ("educonnect.departments.api_urls", "departments_api"),
-            namespace="departments_api",
-        ),
+        include(("educonnect.departments.api_urls", "departments_api"), namespace="departments_api"),
     ),
     path("api/courses/", include("educonnect.courses.urls")),
-    path(
-    "university/courses/",
-    include("educonnect.courses.page_urls"),
-),
-
+    path("university/courses/", include("educonnect.courses.page_urls")),
     # University management
-    path(
-        "university/",
-        include("educonnect.universities.urls", namespace="universities"),
-    ),
+    path("university/", include("educonnect.universities.urls", namespace="universities")),
     path("api/", include("educonnect.students.urls")),
-    path("api/applications/", include("applications.urls")),
     path("api/documents/", include("educonnect.documents.urls")),
-    # Your stuff: custom urls includes go here
-    # ...
+    path("api/applications/", include("educonnect.applications.urls")),
+    path("api/admin/", include("educonnect.admin_portal.urls")),
     # Media files
     *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
 ]
 
 
 if settings.DEBUG:
-    # This allows the error pages to be debugged during development, just visit
-    # these url in browser to see how these error pages look like.
     urlpatterns += [
         path(
             "400/",

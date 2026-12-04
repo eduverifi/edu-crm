@@ -4,8 +4,9 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from .permissions import IsAgentOrReadOnlyStudent, IsAgentOrStudentSelfProfile, IsStudent
 
-from .permissions import IsAgentOrReadOnlyStudent, IsStudent
+
 from .permissions import is_agent_or_admin
 from .models import (
     Student,
@@ -26,7 +27,7 @@ from .serializers import (
 
 class StudentViewSet(viewsets.ModelViewSet):
     serializer_class = StudentSerializer
-    permission_classes = [IsAuthenticated, IsAgentOrReadOnlyStudent]
+    permission_classes = [IsAuthenticated, IsAgentOrStudentSelfProfile]
 
     def get_queryset(self):
         user = self.request.user

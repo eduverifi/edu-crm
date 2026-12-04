@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileText, Plus, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { useAuth } from '../context/useAuth'
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
+import { useAuth } from '../context/useAuth'
 import { getApplications } from '../services/applicationService'
 
 const pageSize = 10
@@ -38,16 +38,23 @@ export default function ApplicationsPage() {
     const query = search.trim().toLowerCase()
     return applications.filter((application) => {
       const matchesStatus = status === 'all' || application.application_status === status
-      const matchesSearch = !query || [
-        application.application_number,
-        application.student_id,
-        application.university_id,
-        application.course_id,
-        application.intake,
-      ].filter(Boolean).join(' ').toLowerCase().includes(query)
+      const matchesSearch =
+        !query ||
+        [
+          application.application_number,
+          application.student_name,
+          application.university_name,
+          application.course_name,
+          application.intake,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(query)
       return matchesStatus && matchesSearch
     })
   }, [applications, search, status])
+
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const visible = filtered.slice((page - 1) * pageSize, page * pageSize)
 
@@ -60,9 +67,17 @@ export default function ApplicationsPage() {
         <div>
           <p className="eyebrow">APPLICATION MANAGEMENT</p>
           <h1>Applications</h1>
-          <p className="muted-copy">Applications are scoped by the signed-in user’s backend permissions.</p>
+          <p className="muted-copy">
+            {role === 'UNIVERSITY'
+              ? 'Review student applications submitted to your university courses.'
+              : 'Track and manage course applications.'}
+          </p>
         </div>
-        {role === 'AGENT' && <Link className="primary-button" to="/applications/new"><Plus size={17} /> New application</Link>}
+        {role === 'AGENT' && (
+          <Link className="primary-button" to="/applications/new">
+            <Plus size={17} /> New application
+          </Link>
+        )}
       </section>
 
       <section className="panel list-panel">
@@ -75,7 +90,7 @@ export default function ApplicationsPage() {
                 setSearch(event.target.value)
                 setPage(1)
               }}
-              placeholder="Search number, student, university, course…"
+              placeholder="Search application number, student, university, course…"
               value={search}
             />
           </div>
@@ -107,9 +122,9 @@ export default function ApplicationsPage() {
                 <thead>
                   <tr>
                     <th>Application</th>
-                    <th>Student ID</th>
-                    <th>University ID</th>
-                    <th>Course ID</th>
+                    <th>Student</th>
+                    <th>University</th>
+                    <th>Course</th>
                     <th>Intake</th>
                     <th>Status</th>
                     <th>Submitted</th>
@@ -127,9 +142,9 @@ export default function ApplicationsPage() {
                           </span>
                         </Link>
                       </td>
-                      <td>{application.student_id ?? '—'}</td>
-                      <td>{application.university_id ?? '—'}</td>
-                      <td>{application.course_id ?? '—'}</td>
+                      <td>{application.student_name || `Student #${application.student ?? '—'}`}</td>
+                      <td>{application.university_name || '—'}</td>
+                      <td>{application.course_name || '—'}</td>
                       <td>{application.intake}</td>
                       <td><StatusBadge status={application.application_status} /></td>
                       <td>{application.submission_date || '—'}</td>
@@ -141,8 +156,20 @@ export default function ApplicationsPage() {
             <div className="pagination">
               <span>Page {page} of {pages}</span>
               <div>
-                <button className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-                <button className="secondary-button" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</button>
+                <button
+                  className="secondary-button"
+                  disabled={page === 1}
+                  onClick={() => setPage(page - 1)}
+                >
+                  Previous
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={page === pages}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </button>
               </div>
             </div>
           </>
@@ -154,9 +181,15 @@ export default function ApplicationsPage() {
                 ? 'Change the search or status filter and try again.'
                 : role === 'AGENT'
                   ? 'Create an application record to begin tracking its progress.'
-                  : 'There are no applications associated with your profile yet.'
+                  : 'There are no applications available to your account yet.'
             }
-            action={search || status !== 'all' || role !== 'AGENT' ? null : <Link className="primary-button" to="/applications/new"><Plus size={17} /> New application</Link>}
+            action={
+              search || status !== 'all' || role !== 'AGENT' ? null : (
+                <Link className="primary-button" to="/applications/new">
+                  <Plus size={17} /> New application
+                </Link>
+              )
+            }
           />
         )}
       </section>

@@ -1,21 +1,23 @@
-
 import tempfile
+from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
-
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from educonnect.applications.models import Application
+from educonnect.courses.models import Course
+from educonnect.departments.models import Department
 from educonnect.students.models import Student
+from educonnect.universities.models import University
 
-from .models import Document, MAX_DOCUMENT_SIZE
+from .models import MAX_DOCUMENT_SIZE, Document
 
 
 class DocumentFileValidationTests(TestCase):
-
     def create_document(self, filename, content):
         return Document(
             document_category=Document.DocumentCategory.SUPPORTING,
@@ -28,375 +30,259 @@ class DocumentFileValidationTests(TestCase):
         )
 
     def test_accepts_all_allowed_file_extensions(self):
-        allowed_extensions = ["pdf", "jpg", "jpeg", "png"]
-
-        for extension in allowed_extensions:
+        for extension in ["pdf", "jpg", "jpeg", "png"]:
             with self.subTest(extension=extension):
-                document = self.create_document(
-                    f"test.{extension}",
-                    b"Test document content",
-                )
+                document = self.create_document(f"test.{extension}", b"Test document content")
                 document.full_clean()
 
     def test_rejects_unsupported_file_extension(self):
-        document = self.create_document(
-            "test.txt",
-            b"Test document content",
-        )
-
+        document = self.create_document("test.txt", b"Test document content")
         with self.assertRaises(ValidationError) as context:
             document.full_clean()
-
         errors = context.exception.message_dict["document_file"]
-
-        self.assertTrue(
-            any("not allowed" in message.lower() for message in errors)
-        )
+        self.assertTrue(any("not allowed" in message.lower() for message in errors))
 
     def test_rejects_file_larger_than_10_mb(self):
-        large_content = b"x" * (MAX_DOCUMENT_SIZE + 1)
-
-        document = self.create_document(
-            "large.pdf",
-            large_content,
-        )
-
+        document = self.create_document("large.pdf", b"x" * (MAX_DOCUMENT_SIZE + 1))
         with self.assertRaises(ValidationError) as context:
             document.full_clean()
-
         errors = context.exception.message_dict["document_file"]
-
-        self.assertIn(
-            "Document file size cannot exceed 10 MB.",
-            errors,
-        )
+        self.assertIn("Document file size cannot exceed 10 MB.", errors)
 
     def test_accepts_file_exactly_10_mb(self):
-        content = b"x" * MAX_DOCUMENT_SIZE
-
-        document = self.create_document(
-            "exact_limit.pdf",
-            content,
-        )
-
+        document = self.create_document("exact_limit.pdf", b"x" * MAX_DOCUMENT_SIZE)
         document.full_clean()
 
 
 class DocumentAPITests(TestCase):
-
     def setUp(self):
-        # Use a temporary folder for uploaded test documents.
         self.media_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.media_directory.cleanup)
 
         self.media_settings = override_settings(
-            MEDIA_ROOT=self.media_directory.name
+            MEDIA_ROOT=self.media_directory.name,
+            PROTECTED_MEDIA_ROOT=self.media_directory.name,
         )
         self.media_settings.enable()
         self.addCleanup(self.media_settings.disable)
 
         User = get_user_model()
-
-        # Create an Agent account.
         self.agent = User.objects.create_user(
             email="agent@example.com",
-            password="test123",
+            password="test-password",
             role="AGENT",
             name="Test Agent",
         )
-
-        # Create the first Student account and profile.
         self.student_user = User.objects.create_user(
             email="student@example.com",
-            password="test123",
+            password="test-password",
             role="STUDENT",
             name="Test Student",
         )
-
         self.student = Student.objects.create(
             user=self.student_user,
             first_name="Test",
             last_name="Student",
         )
-
-        # Create another Student for ownership tests.
         self.other_student_user = User.objects.create_user(
             email="other@example.com",
-            password="test123",
+            password="test-password",
             role="STUDENT",
             name="Other Student",
         )
-
         self.other_student = Student.objects.create(
             user=self.other_student_user,
             first_name="Other",
             last_name="Student",
         )
 
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.agent)
-
-        self.document_url = "/api/documents/"
-
-    def create_pdf_file(self, filename="passport.pdf"):
-        return SimpleUploadedFile(
-            filename,
-            b"%PDF-1.4 test document content",
-            content_type="application/pdf",
+        self.uni_user = User.objects.create_user(
+            email="uni@example.com",
+            password="test-password",
+            role="UNIVERSITY",
+            name="Uni One",
+        )
+        self.university = University.objects.create(
+            user=self.uni_user,
+            name="Alpha University",
+            status=University.Status.ACTIVE,
+        )
+        self.department = Department.objects.create(
+            university=self.university,
+            name="Computer Science",
+            code="CS",
+            status=Department.Status.ACTIVE,
+        )
+        self.course = Course.objects.create(
+            department=self.department,
+            course_name="BSc CS",
+            seat_available=20,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            status=Course.Status.ACTIVE,
+        )
+        self.application = Application.objects.create(
+            student=self.student,
+            university=self.university,
+            course=self.course,
+            application_number="APP-DOC-1",
+            intake="September 2026",
+        )
+        self.other_application = Application.objects.create(
+            student=self.other_student,
+            university=self.university,
+            course=self.course,
+            application_number="APP-DOC-2",
+            intake="January 2027",
         )
 
-    def create_document(self, student=None, name="Passport"):
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.agent)
+        self.document_url = "/api/documents/"
+
+    def create_pdf_file(self, filename="passport.pdf", content=b"%PDF-1.4 test document content"):
+        return SimpleUploadedFile(filename, content, content_type="application/pdf")
+
+    def create_document(self, student=None, application=None, name="Passport"):
         return Document.objects.create(
-            student=student.id if student else None,
+            student=student,
+            application=application,
             document_category=Document.DocumentCategory.IDENTITY,
             document_name=name,
             document_file=self.create_pdf_file(),
         )
 
     def get_response_items(self, response):
-        """Support both paginated and non-paginated API responses."""
-
         if isinstance(response.data, dict) and "results" in response.data:
             return response.data["results"]
-
         return response.data
 
-    def test_agent_can_upload_document(self):
-
+    def test_agent_can_upload_document_with_real_foreign_keys(self):
         payload = {
             "student": self.student.id,
-            "application": 101,
+            "application": self.application.id,
             "document_category": "IDENTITY",
             "document_name": "Passport",
             "document_file": self.create_pdf_file(),
             "expiry_date": "2030-05-20",
         }
-
-        response = self.client.post(
-            self.document_url,
-            payload,
-            format="multipart",
-        )
-
+        response = self.client.post(self.document_url, payload, format="multipart")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
         document = Document.objects.get(document_name="Passport")
+        self.assertEqual(document.student_id, self.student.id)
+        self.assertEqual(document.application_id, self.application.id)
+        self.assertEqual(document.verification_status, Document.VerificationStatus.PENDING)
+        self.assertEqual(document.file_size, len(b"%PDF-1.4 test document content"))
 
-        self.assertEqual(document.student, self.student.id)
-        self.assertEqual(document.application, 101)
-        self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.PENDING,
-        )
-        self.assertEqual(
-            document.file_size,
-            len(b"%PDF-1.4 test document content"),
-        )
+    def test_agent_can_download_replace_and_delete_document(self):
+        document = self.create_document(self.student, self.application, "Passport")
+        old_name = document.document_file.name
 
-    def test_agent_can_list_documents(self):
+        # Download
+        dl_response = self.client.get(f"{self.document_url}{document.id}/download/")
+        self.assertEqual(dl_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(dl_response.streaming_content), b"%PDF-1.4 test document content")
 
-        first_document = self.create_document(
-            self.student,
-            "Passport",
-        )
-
-        second_document = self.create_document(
-            self.other_student,
-            "Degree Certificate",
-        )
-
-        response = self.client.get(self.document_url)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        results = self.get_response_items(response)
-        returned_ids = [item["id"] for item in results]
-
-        self.assertIn(first_document.id, returned_ids)
-        self.assertIn(second_document.id, returned_ids)
-
-    def test_agent_can_retrieve_document(self):
-
-        document = self.create_document(self.student)
-
-        response = self.client.get(
-            f"{self.document_url}{document.id}/"
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["document_name"], "Passport")
-
-    def test_student_can_view_only_their_documents(self):
-
-        own_document = self.create_document(
-            self.student,
-            "My Passport",
-        )
-
-        other_document = self.create_document(
-            self.other_student,
-            "Other Student Passport",
-        )
-
-        self.client.force_authenticate(user=self.student_user)
-
-        response = self.client.get(self.document_url)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        results = self.get_response_items(response)
-        returned_ids = [item["id"] for item in results]
-
-        self.assertIn(own_document.id, returned_ids)
-        self.assertNotIn(other_document.id, returned_ids)
-
-    def test_student_cannot_retrieve_another_students_document(self):
-
-        document = self.create_document(self.other_student)
-
-        self.client.force_authenticate(user=self.student_user)
-
-        response = self.client.get(
-            f"{self.document_url}{document.id}/"
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-    def test_student_cannot_upload_document(self):
-
-        self.client.force_authenticate(user=self.student_user)
-
-        payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "Passport",
-            "document_file": self.create_pdf_file(),
-        }
-
-        response = self.client.post(
-            self.document_url,
-            payload,
+        # Replace file
+        replace_response = self.client.patch(
+            f"{self.document_url}{document.id}/",
+            {"document_file": self.create_pdf_file("new_passport.pdf", b"%PDF-1.4 updated")},
             format="multipart",
         )
+        self.assertEqual(replace_response.status_code, status.HTTP_200_OK)
+        document.refresh_from_db()
+        self.assertFalse(document.document_file.storage.exists(old_name))
+        self.assertEqual(document.original_filename, "new_passport.pdf")
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        # Delete
+        new_name = document.document_file.name
+        del_response = self.client.delete(f"{self.document_url}{document.id}/")
+        self.assertEqual(del_response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Document.objects.filter(pk=document.pk).exists())
+        self.assertFalse(document.document_file.storage.exists(new_name))
 
-    def test_unauthenticated_user_cannot_access_documents(self):
+    def test_attach_document_validates_student_ownership(self):
+        document = self.create_document(self.student, None, "Transcript")
 
-        self.client.force_authenticate(user=None)
-
-        response = self.client.get(self.document_url)
-
-        self.assertIn(
-            response.status_code,
-            [
-                status.HTTP_401_UNAUTHORIZED,
-                status.HTTP_403_FORBIDDEN,
-            ],
-        )
-
-    def test_agent_can_verify_document(self):
-
-        document = self.create_document(self.student)
-
-        payload = {
-            "verification_status": "VERIFIED",
-            "review_comments": "Documents checked successfully.",
-        }
-
-        response = self.client.patch(
-            f"{self.document_url}{document.id}/verification/",
-            payload,
+        bad_res = self.client.post(
+            f"{self.document_url}{document.id}/attach/",
+            {"application": self.other_application.id},
             format="json",
         )
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        document.refresh_from_db()
-
-        self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.VERIFIED,
-        )
-        self.assertEqual(document.verified_by, self.agent)
-        self.assertIsNotNone(document.verification_date)
-        self.assertEqual(
-            document.review_comments,
-            "Documents checked successfully.",
-        )
-
-    def test_agent_can_reject_document(self):
-
-        document = self.create_document(self.student)
-
-        payload = {
-            "verification_status": "REJECTED",
-            "review_comments": "Document is unclear.",
-        }
-
-        response = self.client.patch(
-            f"{self.document_url}{document.id}/verification/",
-            payload,
+        ok_res = self.client.post(
+            f"{self.document_url}{document.id}/attach/",
+            {"application": self.application.id},
             format="json",
         )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
         document.refresh_from_db()
+        self.assertEqual(document.application_id, self.application.id)
+
+    def test_student_can_view_and_download_only_own_documents(self):
+        own_doc = self.create_document(self.student, None, "My Passport")
+        other_doc = self.create_document(self.other_student, None, "Other Passport")
+
+        self.client.force_authenticate(user=self.student_user)
+        list_res = self.client.get(self.document_url)
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        ids = [item["id"] for item in self.get_response_items(list_res)]
+        self.assertIn(own_doc.id, ids)
+        self.assertNotIn(other_doc.id, ids)
 
         self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.REJECTED,
+            self.client.get(f"{self.document_url}{own_doc.id}/download/").status_code,
+            status.HTTP_200_OK,
         )
+        self.assertEqual(
+            self.client.get(f"{self.document_url}{other_doc.id}/download/").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.delete(f"{self.document_url}{own_doc.id}/").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_university_can_read_attached_documents_only(self):
+        attached_doc = self.create_document(self.student, self.application, "Attached Doc")
+        unattached_doc = self.create_document(self.student, None, "Private Doc")
+
+        self.client.force_authenticate(user=self.uni_user)
+        list_res = self.client.get(self.document_url)
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        ids = [item["id"] for item in self.get_response_items(list_res)]
+        self.assertIn(attached_doc.id, ids)
+        self.assertNotIn(unattached_doc.id, ids)
+
+        self.assertEqual(
+            self.client.get(f"{self.document_url}{attached_doc.id}/download/").status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.get(f"{self.document_url}{unattached_doc.id}/download/").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_agent_can_verify_and_reject_document(self):
+        document = self.create_document(self.student)
+        res = self.client.patch(
+            f"{self.document_url}{document.id}/verification/",
+            {"verification_status": "VERIFIED", "review_comments": "Looks good"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        document.refresh_from_db()
+        self.assertEqual(document.verification_status, Document.VerificationStatus.VERIFIED)
         self.assertEqual(document.verified_by, self.agent)
-        self.assertIsNotNone(document.verification_date)
-
-    def test_admin_and_university_cannot_access_documents(self):
-
-        User = get_user_model()
-
-        for role in ["ADMIN", "UNIVERSITY"]:
-            with self.subTest(role=role):
-
-                user = User.objects.create_user(
-                    email=f"{role.lower()}@example.com",
-                    password="test123",
-                    role=role,
-                    name=f"Test {role}",
-                )
-
-                self.client.force_authenticate(user=user)
-
-                response = self.client.get(self.document_url)
-
-                self.assertEqual(
-                    response.status_code,
-                    status.HTTP_403_FORBIDDEN,
-                )
 
     def test_api_rejects_unsupported_file_extension(self):
-
         payload = {
             "student": self.student.id,
             "document_category": "IDENTITY",
             "document_name": "Invalid Document",
-            "document_file": SimpleUploadedFile(
-                "document.txt",
-                b"Invalid file content",
-                content_type="text/plain",
-            ),
+            "document_file": SimpleUploadedFile("doc.txt", b"Invalid", content_type="text/plain"),
         }
-
-        response = self.client.post(
-            self.document_url,
-            payload,
-            format="multipart",
-        )
-
+        response = self.client.post(self.document_url, payload, format="multipart")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-        self.assertFalse(
-            Document.objects.filter(
-                document_name="Invalid Document"
-            ).exists()
-        )

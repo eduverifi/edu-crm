@@ -10,7 +10,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET
 from django.views.decorators.http import require_POST
-
+from educonnect.universities.models import University
 from .forms import UserSignupForm
 
 
@@ -123,3 +123,71 @@ def auth_signup(request: HttpRequest) -> JsonResponse:
 def auth_logout(request: HttpRequest) -> JsonResponse:
     logout(request)
     return JsonResponse({"detail": "Signed out successfully."})
+@require_GET
+def auth_session(request: HttpRequest) -> JsonResponse:
+    if not request.user.is_authenticated:
+        return JsonResponse({"authenticated": False})
+
+    user = request.user
+    effective_role = "ADMIN" if user.is_superuser else user.role
+    return JsonResponse(
+        {
+            "authenticated": True,
+            "user": {
+                "id": user.pk,
+                "email": user.email,
+                "name": user.name,
+                "role": effective_role,
+            },
+        },
+    )
+
+
+@csrf_protect
+@require_POST
+def auth_login(request: HttpRequest) -> JsonResponse:
+    payload = _json_payload(request)
+    form = LoginForm(
+        data={"login": payload.get("email", ""), "password": payload.get("password", "")},
+        request=request,
+    )
+    if not form.is_valid():
+        return JsonResponse(
+            {
+                "detail": "Sign-in failed. Check your email and password.",
+                "errors": _form_errors(form),
+            },
+            status=400,
+        )
+
+    form.login(request, redirect_url="/")
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {
+                "detail": "Could not establish an authenticated session.",
+            },
+            status=403,
+        )
+
+    user = request.user
+    if user.role == user.Role.UNIVERSITY:
+        uni = University.objects.filter(user=user).first()
+        if not uni or uni.status != University.Status.ACTIVE:
+            logout(request)
+            return JsonResponse(
+                {"detail": "University account is pending or suspended. Contact Admin."},
+                status=403,
+            )
+
+    effective_role = "ADMIN" if user.is_superuser else user.role
+    return JsonResponse(
+        {
+            "detail": "Signed in successfully.",
+            "user": {
+                "id": user.pk,
+                "email": user.email,
+                "name": user.name,
+                "role": effective_role,
+            },
+        },
+    )

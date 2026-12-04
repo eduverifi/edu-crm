@@ -274,3 +274,7 @@ educonnect/media/
 .ipython/
 .env
 .envs/*
+
+# Protected document uploads
+protected_media/
+educonnect/media/

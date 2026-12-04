@@ -101,9 +101,9 @@ LOCAL_APPS = [
     "educonnect.departments",
     "educonnect.courses",
     "educonnect.documents",
-    "applications.apps.ApplicationsConfig",
+    "educonnect.applications.apps.ApplicationsConfig",
+    "educonnect.admin_portal",
 ]
-
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#installed-apps
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -313,3 +313,5 @@ SOCIALACCOUNT_FORMS = {"signup": "educonnect.users.forms.UserSocialSignupForm"}
 
 # Your stuff...
 # ------------------------------------------------------------------------------
+
+PROTECTED_MEDIA_ROOT = str(BASE_DIR / "protected_media")

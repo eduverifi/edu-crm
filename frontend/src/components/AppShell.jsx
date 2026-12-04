@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import {
   Activity,
+  BookOpen,
+  Building2,
+  Layers,
   LayoutDashboard,
   Menu,
   Plus,
@@ -16,6 +19,13 @@ const pageTitles = {
   '/dashboard': 'Overview',
   '/students': 'Students',
   '/profile': 'My profile',
+  '/applications': 'Applications',
+  '/applications/new': 'New application',
+  '/documents': 'Documents',
+  '/university/dashboard': 'University dashboard',
+  '/university/profile': 'University profile',
+  '/university/departments': 'Departments',
+  '/university/courses': 'Courses',
 }
 
 export default function AppShell() {
@@ -37,11 +47,15 @@ export default function AppShell() {
     pageTitles[location.pathname] ||
     (location.pathname === '/students/new'
       ? 'Add new student'
-      : location.pathname.endsWith('/edit')
-        ? 'Edit student'
-        : location.pathname.startsWith('/students/')
-          ? 'Student profile'
-          : 'Student management')
+      : location.pathname.startsWith('/applications/') && location.pathname.endsWith('/edit')
+        ? 'Edit application'
+        : location.pathname.endsWith('/edit')
+          ? 'Edit student'
+          : location.pathname.startsWith('/students/')
+            ? 'Student profile'
+            : location.pathname.startsWith('/applications/')
+              ? 'Application details'
+              : 'Workspace')
 
   const navigation =
     role === 'AGENT'
@@ -49,23 +63,35 @@ export default function AppShell() {
           { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
           { to: '/students', label: 'Students', icon: Users },
           { to: '/students/new', label: 'Add new student', icon: Plus },
+          { to: '/applications', label: 'Applications', icon: Activity },
+          { to: '/documents', label: 'Documents', icon: Users },
         ]
-      : [
-          { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-          { to: '/profile', label: 'My profile', icon: Users },
-        ]
+      : role === 'UNIVERSITY'
+        ? [
+            { to: '/university/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { to: '/university/profile', label: 'Profile', icon: Building2 },
+            { to: '/university/departments', label: 'Departments', icon: Layers },
+            { to: '/university/courses', label: 'Courses', icon: BookOpen },
+            { to: '/applications', label: 'Applications', icon: Activity },
+          ]
+        : [
+            { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+            { to: '/profile', label: 'My profile', icon: Users },
+            { to: '/applications', label: 'My applications', icon: Activity },
+            { to: '/documents', label: 'My documents', icon: BookOpen },
+          ]
 
   async function handleSignOut() {
     setLogoutError('')
     setSigningOut(true)
     try {
-        await signOut()
-        await refresh()
-        navigate('/login', { replace: true })
+      await signOut()
+      await refresh()
+      navigate('/login', { replace: true })
     } catch (error) {
-        setLogoutError(error.message)
+      setLogoutError(error.message)
     } finally {
-        setSigningOut(false)
+      setSigningOut(false)
     }
   }
 
@@ -83,7 +109,7 @@ export default function AppShell() {
           <span className="brand-mark">E</span>
           <span>
             <strong>EduConnect</strong>
-            <small>STUDENT CRM</small>
+            <small>ADMISSIONS PORTAL</small>
           </span>
           <button
             className="icon-button sidebar-close"
@@ -104,7 +130,7 @@ export default function AppShell() {
               key={to}
               onClick={() => setSidebarOpen(false)}
               to={to}
-              end={to === '/students'}
+              end={to === '/students' || to === '/applications'}
             >
               <Icon size={18} />
               <span>{label}</span>
@@ -113,10 +139,6 @@ export default function AppShell() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-note">
-            <Activity size={17} />
-            <span>Data is loaded from your authorized Django session.</span>
-          </div>
           {logoutError && <p className="logout-error" role="alert">{logoutError}</p>}
           <button
             className="nav-item signout-link"

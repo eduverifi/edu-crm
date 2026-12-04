@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, UserRoundPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { getRoleHome } from '../App'
 import { LoadingState } from '../components/Feedback'
 import { useAuth } from '../context/useAuth'
 import { signUp } from '../services/authService'
@@ -23,8 +24,8 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (role === 'AGENT' || role === 'STUDENT') {
-      navigate('/dashboard', { replace: true })
+    if (role && role !== 'UNSUPPORTED') {
+      navigate(getRoleHome(role), { replace: true })
     }
   }, [role, navigate])
 
@@ -65,7 +66,7 @@ export default function SignupPage() {
           <span className="brand-mark">E</span>
           <span>
             <strong>EduConnect</strong>
-            <small>STUDENT CRM</small>
+            <small>ADMISSIONS PORTAL</small>
           </span>
         </div>
 
@@ -177,7 +178,7 @@ export default function SignupPage() {
             </form>
 
             <p className="auth-switch">
-              Already registered? <Link to="/login">Sign in</Link>
+              Already registered? <Link to="/login">Sign in</Link> · <Link to="/">Home</Link>
             </p>
           </>
         )}

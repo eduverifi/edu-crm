@@ -451,3 +451,61 @@
     flex-direction: column;
   }
 }
+
+
+/* ADMIN FORMS & BUTTONS */
+
+.admin-dashboard .primary-button {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #176b50;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.admin-dashboard .primary-button:hover:not(:disabled) {
+  background: #104b3a;
+  transform: translateY(-1px);
+}
+
+.admin-dashboard .secondary-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #d2e0d7;
+  border-radius: 7px;
+  background: #fff;
+  color: #204637;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.admin-dashboard .secondary-button:hover:not(:disabled) {
+  background: #f1f8f4;
+  border-color: #88b8a2;
+}
+
+.admin-dashboard form input,
+.admin-dashboard form select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d5e2da;
+  border-radius: 7px;
+  background: #fff;
+  color: #202820;
+  font-size: 13px;
+  outline: none;
+}
+
+.admin-dashboard form input:focus,
+.admin-dashboard form select:focus {
+  border-color: #176b50;
+  box-shadow: 0 0 0 3px rgba(23, 107, 80, 0.12);
+}

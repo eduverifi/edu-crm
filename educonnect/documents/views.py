@@ -1,21 +1,21 @@
+import os
 
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.middleware.csrf import get_token
-from django.views.decorators.csrf import ensure_csrf_cookie
-
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from educonnect.students.models import Student
+from educonnect.universities.models import University
 
 from .models import Document
-from .permissions import IsAgent, IsAgentOrReadOnlyStudent
+from .permissions import IsAgent, IsAgentOrReadOnlyAuthorized
 from .serializers import (
+    DocumentAttachSerializer,
     DocumentSerializer,
     DocumentVerificationSerializer,
 )
@@ -23,81 +23,120 @@ from .serializers import (
 
 def get_documents_for_user(user):
     """
-    Return documents according to the logged-in user's role.
-
-    Agents can access all documents.
-    Students can access only their own documents.
-    Other roles cannot access documents.
+    Return documents according to the logged-in user's role:
+    - AGENT / ADMIN / superuser: all documents
+    - STUDENT: only documents belonging to their Student profile
+    - UNIVERSITY: only documents attached to applications for their active University
     """
+    queryset = Document.objects.select_related("student", "application", "verified_by")
 
-    queryset = Document.objects.select_related("verified_by")
-
-    if user.role == "AGENT":
+    if user.is_superuser or user.role in {"AGENT", "ADMIN"}:
         return queryset.all()
 
     if user.role == "STUDENT":
-        student_ids = Student.objects.filter(
-            user=user
-        ).values_list("id", flat=True)
+        return queryset.filter(student__user=user)
 
-        return queryset.filter(student__in=student_ids)
+    if user.role == "UNIVERSITY":
+        return queryset.filter(
+            application__university__user=user,
+            application__university__status=University.Status.ACTIVE,
+        )
 
     return queryset.none()
 
 
 class DocumentListCreateAPIView(generics.ListCreateAPIView):
-    """
-    List documents or upload a new document.
-    """
+    """List authorized documents (with optional student/application filters) or upload a new document."""
 
     serializer_class = DocumentSerializer
-    permission_classes = [
-        IsAuthenticated,
-        IsAgentOrReadOnlyStudent,
-    ]
+    permission_classes = [IsAuthenticated, IsAgentOrReadOnlyAuthorized]
+
+    def get_queryset(self):
+        queryset = get_documents_for_user(self.request.user)
+        student_id = self.request.query_params.get("student")
+        application_id = self.request.query_params.get("application")
+        if student_id:
+            queryset = queryset.filter(student_id=student_id)
+        if application_id:
+            queryset = queryset.filter(application_id=application_id)
+        return queryset
+
+
+class DocumentDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
+    """Retrieve, replace/update, or delete a document."""
+
+    serializer_class = DocumentSerializer
+    permission_classes = [IsAuthenticated, IsAgentOrReadOnlyAuthorized]
 
     def get_queryset(self):
         return get_documents_for_user(self.request.user)
 
+    def perform_destroy(self, instance):
+        stored_file = instance.document_file
+        super().perform_destroy(instance)
+        if stored_file and stored_file.name:
+            stored_file.storage.delete(stored_file.name)
 
-class DocumentDetailAPIView(generics.RetrieveAPIView):
-    """
-    Retrieve a particular document.
-    """
 
-    serializer_class = DocumentSerializer
-    permission_classes = [
-        IsAuthenticated,
-        IsAgentOrReadOnlyStudent,
-    ]
+class DocumentDownloadAPIView(APIView):
+    """Stream a protected document file only to authorized users."""
 
-    def get_queryset(self):
-        return get_documents_for_user(self.request.user)
+    permission_classes = [IsAuthenticated, IsAgentOrReadOnlyAuthorized]
+
+    def get(self, request, pk):
+        document = get_object_or_404(get_documents_for_user(request.user), pk=pk)
+        if not document.document_file or not document.document_file.storage.exists(document.document_file.name):
+            return Response(
+                {"detail": "Stored document file was not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        filename = document.original_filename or os.path.basename(document.document_file.name)
+        return FileResponse(
+            document.document_file.open("rb"),
+            as_attachment=True,
+            filename=filename,
+        )
+
+
+class DocumentAttachAPIView(APIView):
+    """Attach or detach a document to/from an application."""
+
+    permission_classes = [IsAuthenticated, IsAgent]
+
+    def post(self, request, pk):
+        document = get_object_or_404(Document, pk=pk)
+        serializer = DocumentAttachSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        application = serializer.validated_data.get("application")
+        if application and document.student_id and application.student_id != document.student_id:
+            return Response(
+                {"detail": "Cannot attach a document to another student's application."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if application and not document.student_id:
+            document.student = application.student
+        document.application = application
+        document.save(update_fields=["student", "application", "updated_at"])
+
+        return Response(DocumentSerializer(document).data, status=status.HTTP_200_OK)
 
 
 class DocumentVerificationAPIView(APIView):
-    """
-    Allow agents to verify or reject a document.
-    """
+    """Allow agents/admins to verify or reject a document."""
 
-    permission_classes = [
-        IsAuthenticated,
-        IsAgent,
-    ]
+    permission_classes = [IsAuthenticated, IsAgent]
 
     def patch(self, request, pk):
-
-        document = get_object_or_404(
-            Document,
-            pk=pk,
-        )
+        document = get_object_or_404(Document, pk=pk)
 
         serializer = DocumentVerificationSerializer(
             document,
             data=request.data,
             partial=True,
         )
-
         serializer.is_valid(raise_exception=True)
 
         new_status = serializer.validated_data.get(
@@ -117,18 +156,9 @@ class DocumentVerificationAPIView(APIView):
             verification_date=verification_date,
         )
 
-        response_serializer = DocumentSerializer(document)
+        return Response(DocumentSerializer(document).data, status=status.HTTP_200_OK)
 
-        return Response(
-            response_serializer.data,
-            status=status.HTTP_200_OK,
-        )
+
 @ensure_csrf_cookie
 def csrf_token_view(request):
-    """
-    Return a CSRF token for frontend requests.
-    Also ensures that the CSRF cookie is set.
-    """
-    return JsonResponse({
-        "csrfToken": get_token(request)
-    })
+    return JsonResponse({"csrfToken": get_token(request)})

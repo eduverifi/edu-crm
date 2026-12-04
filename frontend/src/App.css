@@ -1846,3 +1846,299 @@
     flex: 1;
   }
 }
+
+
+.status-active {
+  border-color: #d2ebdf;
+  color: #277655;
+  background: #eff9f3;
+}
+
+.status-inactive {
+  border-color: #e4e8f0;
+  color: #65748b;
+  background: #f4f6f9;
+}
+
+.inline-success {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid #cbead9;
+  border-radius: 8px;
+  color: #1f6b49;
+  background: #effaf3;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.inline-dismiss {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.compact-button {
+  min-height: 31px;
+  padding: 0 11px;
+  font-size: 10px;
+}
+
+.panel-inner-head {
+  padding: 18px 20px 0;
+}
+
+/* University Hero & Setup Progress */
+.uni-hero-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 30px;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(125deg, #172b4d 0%, #27539c 58%, #386fd0 100%);
+  box-shadow: 0 14px 34px rgba(23, 43, 77, 0.16);
+}
+
+.uni-hero-banner .eyebrow {
+  color: #b9d1ff;
+}
+
+.uni-hero-banner h1 {
+  margin: 6px 0 8px;
+  color: #fff;
+  font-size: clamp(22px, 2.8vw, 30px);
+  font-weight: 760;
+  letter-spacing: -0.5px;
+}
+
+.uni-hero-banner p {
+  margin: 0;
+  color: #dbe7ff;
+  font-size: 13px;
+}
+
+.uni-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.uni-hero-status {
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  text-align: center;
+  backdrop-filter: blur(8px);
+}
+
+.uni-hero-status small {
+  display: block;
+  color: #c8dbff;
+  font-size: 10px;
+  margin-bottom: 3px;
+}
+
+.uni-hero-status strong {
+  font-size: 13px;
+  letter-spacing: 0.4px;
+}
+
+.setup-progress-panel {
+  padding: 20px 22px;
+}
+
+.setup-progress-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.setup-progress-header h2 {
+  margin: 0;
+  font-size: 15px;
+  color: #1d2e49;
+}
+
+.setup-progress-percent {
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #edf4ff;
+  color: #285dbb;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.setup-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.setup-step-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #e6ecf5;
+  border-radius: 10px;
+  background: #fafcff;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.setup-step-card:hover {
+  transform: translateY(-2px);
+  border-color: #b7cefa;
+  box-shadow: 0 8px 20px rgba(40, 93, 187, 0.08);
+}
+
+.setup-step-done {
+  border-color: #cce8d8;
+  background: #f5fbf7;
+}
+
+.setup-step-badge {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 800;
+  color: #4669a3;
+  background: #e6effe;
+}
+
+.setup-step-done .setup-step-badge {
+  color: #fff;
+  background: #238363;
+}
+
+.setup-step-copy strong {
+  display: block;
+  color: #1d2e49;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+
+.setup-step-copy span {
+  display: block;
+  color: #77859a;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.stat-card {
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(27, 46, 78, 0.08);
+}
+
+.page-stack > * {
+  animation: pageFadeIn 180ms ease-out;
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .uni-hero-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .setup-steps-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Clean form sizing and readable text overrides */
+.form-container {
+  width: 100%;
+  max-width: 920px;
+}
+
+.student-form {
+  width: 100%;
+  max-width: 920px;
+}
+
+.form-field {
+  font-size: 12px;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+  min-height: 41px;
+  font-size: 13px;
+}
+
+.data-table th {
+  font-size: 11px;
+}
+
+.data-table td {
+  font-size: 13px;
+}
+
+.student-cell strong,
+.application-cell strong {
+  font-size: 13px;
+}
+
+.student-cell small,
+.application-cell small {
+  font-size: 11px;
+}
+
+.setup-progress-panel,
+.setup-steps-grid,
+.inline-success {
+  display: none;
+}
+
+/* University Hero Green Theme Override */
+.uni-hero-banner {
+  background: linear-gradient(125deg, #104b3a 0%, #176b50 58%, #2f855a 100%);
+  box-shadow: 0 14px 34px rgba(16, 75, 58, 0.16);
+}
+
+.uni-hero-banner .eyebrow {
+  color: #bce4ce;
+}
+
+.uni-hero-banner p {
+  color: #e4f4eb;
+}
+
+.uni-hero-status small {
+  color: #cde8d8;
+}
+
+.record-avatar-blue {
+  color: #286d49;
+  background: #e5f2e9;
+}

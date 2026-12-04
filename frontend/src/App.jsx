@@ -1,18 +1,29 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 
 import AdminDashboard from './modules/admin/pages/AdminDashboard'
 import AppShell from './components/AppShell'
 import { AuthProvider } from './context/AuthProvider'
 import { useAuth } from './context/useAuth'
+import ApplicationDetailPage from './pages/ApplicationDetailPage'
+import ApplicationFormPage from './pages/ApplicationFormPage'
+import ApplicationsPage from './pages/ApplicationsPage'
 import DashboardPage from './pages/DashboardPage'
+import DocumentsPage from './pages/DocumentsPage'
 import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
 import StudentFormPage from './pages/StudentFormPage'
 import StudentProfilePage from './pages/StudentProfilePage'
 import StudentsPage from './pages/StudentsPage'
+import UniversityPortalPage from './pages/UniversityPortalPage'
 import UnsupportedRolePage from './pages/UnsupportedRolePage'
 import './App.css'
 import './HomePage.css'
+
+export function getRoleHome(role) {
+  if (role === 'ADMIN') return '/admin/dashboard'
+  if (role === 'UNIVERSITY') return '/university/dashboard'
+  return '/dashboard'
+}
 
 function HomePage() {
   return (
@@ -20,10 +31,10 @@ function HomePage() {
 
       {/* Navigation */}
       <header className="navbar">
-        <a href="/welcome" className="brand">
+        <Link to="/" className="brand">
           <span className="brand-icon">E</span>
           EDUCONNECT
-        </a>
+        </Link>
 
         <nav className="nav-links">
           <a href="#home">Home</a>
@@ -31,9 +42,14 @@ function HomePage() {
           <a href="#contact">Contact</a>
         </nav>
 
-        <a href="/login" className="nav-login">
-          Login
-        </a>
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <Link to="/signup" className="secondary-button">
+            Sign Up
+          </Link>
+          <Link to="/login" className="nav-login">
+            Sign In
+          </Link>
+        </div>
       </header>
 
       {/* Hero Section */}
@@ -55,17 +71,17 @@ function HomePage() {
           </p>
 
           <div className="hero-buttons">
-            <a href="/login" className="primary-button">
-              Get Started →
-            </a>
+            <Link to="/signup" className="primary-button">
+              Student Sign Up →
+            </Link>
 
-            <a href="#about" className="secondary-button">
-              Learn More
-            </a>
+            <Link to="/login" className="secondary-button">
+              Sign In
+            </Link>
           </div>
 
           <div className="hero-note">
-            <span>✓</span> One platform for students and universities
+            <span>✓</span> One platform for students, agents, universities and admins
           </div>
 
         </div>
@@ -92,7 +108,7 @@ function HomePage() {
           <span className="section-label">ABOUT EDUCONNECT</span>
           <h2>Everything in One Place</h2>
           <p>
-            A central platform connecting students, universities and
+            A central platform connecting students, agents, universities and
             administrators to simplify the admission process.
           </p>
         </div>
@@ -134,7 +150,7 @@ function HomePage() {
         </div>
 
         <p>
-          Connecting students and universities through a simpler
+          Connecting students, agents and universities through a simpler
           admission journey.
         </p>
 
@@ -157,42 +173,72 @@ function App() {
   )
 }
 
-function ProtectedLayout() {
+function ProtectedLayout({ useShell = true }) {
   const { loading, role } = useAuth()
 
   if (loading) return <div className="app-loading">Connecting to EduConnect…</div>
   if (role === 'UNSUPPORTED') return <UnsupportedRolePage />
-  if (!role) return <LoginPage />
+  if (!role) return <Navigate to="/login" replace />
 
-  return <AppShell />
+  return useShell ? <AppShell /> : <Outlet />
 }
 
 function RoleRoute({ roles }) {
   const { role } = useAuth()
-  return roles.includes(role) ? <Outlet /> : <Navigate to="/dashboard" replace />
+  return roles.includes(role) ? <Outlet /> : <Navigate to={getRoleHome(role)} replace />
 }
 
 function WorkspaceRoutes() {
   return (
     <Routes>
-      <Route path="/welcome" element={<HomePage />} />
-      <Route path="/admin/dashboard" element={<AdminDashboard />} />
+      <Route path="/" element={<HomePage />} />
+      <Route path="/welcome" element={<Navigate to="/" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
-      <Route path="/" element={<ProtectedLayout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route element={<RoleRoute roles={['AGENT']} />}>
-          <Route path="students" element={<StudentsPage />} />
-          <Route path="students/new" element={<StudentFormPage />} />
-          <Route path="students/:id" element={<StudentProfilePage />} />
-          <Route path="students/:id/edit" element={<StudentFormPage />} />
+
+      {/* Admin uses its own sidebar layout */}
+      <Route element={<ProtectedLayout useShell={false} />}>
+        <Route element={<RoleRoute roles={['ADMIN']} />}>
+          <Route path="/admin/dashboard" element={<AdminDashboard section="overview" />} />
+          <Route path="/admin/universities" element={<AdminDashboard section="universities" />} />
+          <Route path="/admin/agents" element={<AdminDashboard section="agents" />} />
         </Route>
-        <Route element={<RoleRoute roles={['STUDENT']} />}>
-          <Route path="profile" element={<StudentProfilePage />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
+
+      {/* Student, Agent, University share AppShell */}
+      <Route element={<ProtectedLayout />}>
+        <Route element={<RoleRoute roles={['AGENT', 'STUDENT']} />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['AGENT', 'STUDENT', 'UNIVERSITY']} />}>
+          <Route path="/applications" element={<ApplicationsPage />} />
+          <Route path="/applications/:id" element={<ApplicationDetailPage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['AGENT']} />}>
+          <Route path="/students" element={<StudentsPage />} />
+          <Route path="/students/new" element={<StudentFormPage />} />
+          <Route path="/students/:id" element={<StudentProfilePage />} />
+          <Route path="/students/:id/edit" element={<StudentFormPage />} />
+          <Route path="/applications/new" element={<ApplicationFormPage />} />
+          <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['STUDENT']} />}>
+          <Route path="/profile" element={<StudentProfilePage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['UNIVERSITY']} />}>
+          <Route path="/university/dashboard" element={<UniversityPortalPage section="overview" />} />
+          <Route path="/university/profile" element={<UniversityPortalPage section="profile" />} />
+          <Route path="/university/departments" element={<UniversityPortalPage section="departments" />} />
+          <Route path="/university/courses" element={<UniversityPortalPage section="courses" />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

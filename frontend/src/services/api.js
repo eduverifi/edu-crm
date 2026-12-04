@@ -12,15 +12,10 @@ export class ApiError extends Error {
 }
 
 async function csrfToken(base) {
-  const cookie = document.cookie
-    .split('; ')
-    .find((item) => item.startsWith('csrftoken='))
-
-  if (cookie) return decodeURIComponent(cookie.slice('csrftoken='.length))
-
   try {
     const response = await axios.get(`${base}csrf/`, {
-      headers: { Accept: 'application/json' },
+      params: { _: Date.now() },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
       withCredentials: true,
     })
     if (typeof response.data?.csrfToken !== 'string' || !response.data.csrfToken) {
@@ -39,7 +34,14 @@ async function csrfToken(base) {
 }
 
 function responseMessage(payload, status) {
-  if (typeof payload === 'string') return payload
+  if (typeof payload === 'string') {
+    if (payload.trim().startsWith('<')) {
+      return status === 403
+        ? 'Security check (CSRF) failed or access was denied. Refresh the page and try again.'
+        : `Server returned an unexpected error (${status}).`
+    }
+    return payload
+  }
   if (payload?.detail) return payload.detail
   if (payload && typeof payload === 'object') {
     return Object.entries(payload)

@@ -2,6 +2,7 @@ import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { getRoleHome } from '../App'
 import { LoadingState } from '../components/Feedback'
 import { useAuth } from '../context/useAuth'
 import { signIn } from '../services/authService'
@@ -17,8 +18,8 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (role === 'AGENT' || role === 'STUDENT') {
-      navigate('/dashboard', { replace: true })
+    if (role && role !== 'UNSUPPORTED') {
+      navigate(getRoleHome(role), { replace: true })
     }
   }, [role, navigate])
 
@@ -32,9 +33,9 @@ export default function LoginPage() {
     setFieldErrors({})
     setSubmitting(true)
     try {
-      await signIn({ email, password })
+      const result = await signIn({ email, password })
       await refresh()
-      navigate('/dashboard', { replace: true })
+      navigate(getRoleHome(result?.user?.role), { replace: true })
     } catch (requestError) {
       setError(requestError.message)
       setFieldErrors(requestError.payload?.errors || {})
@@ -50,7 +51,7 @@ export default function LoginPage() {
           <span className="brand-mark">E</span>
           <span>
             <strong>EduConnect</strong>
-            <small>STUDENT CRM</small>
+            <small>ADMISSIONS PORTAL</small>
           </span>
         </div>
         <div className="login-icon"><ShieldCheck size={25} /></div>
@@ -103,7 +104,7 @@ export default function LoginPage() {
         </form>
 
         <p className="auth-switch">
-          New to EduConnect? <Link to="/signup">Create a student account</Link>
+          New to EduConnect? <Link to="/signup">Create a student account</Link> · <Link to="/">Home</Link>
         </p>
       </section>
     </main>

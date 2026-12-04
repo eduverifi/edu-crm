@@ -48,7 +48,27 @@ urlpatterns = [
     path(
         "university/departments/",
         include("educonnect.departments.urls", namespace="departments"),
+
     ),
+    path(
+        "api/universities/",
+        include(
+            ("educonnect.universities.api_urls", "universities_api"),
+            namespace="universities_api",
+        ),
+    ),
+    path(
+        "api/departments/",
+        include(
+            ("educonnect.departments.api_urls", "departments_api"),
+            namespace="departments_api",
+        ),
+    ),
+    path("api/courses/", include("educonnect.courses.urls")),
+    path(
+    "university/courses/",
+    include("educonnect.courses.page_urls"),
+),
 
     # University management
     path(

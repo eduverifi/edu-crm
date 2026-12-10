@@ -10,9 +10,10 @@ import {
   getDocumentDownloadUrl,
   getDocuments,
   replaceDocumentFile,
-  uploadDocument,
+  uploadDocumentWithDetails,
   verifyDocument,
 } from '../services/documentService'
+
 import { getStudents } from '../services/studentService'
 
 const CATEGORIES = [
@@ -27,6 +28,107 @@ const CATEGORIES = [
 ]
 
 const categoryLabel = Object.fromEntries(CATEGORIES)
+
+
+const DOCUMENT_DETAIL_FIELDS = {
+  IDENTITY: [
+    {
+      key: 'document_type',
+      label: 'Document type',
+      type: 'select',
+      required: true,
+      options: [
+        ['PASSPORT', 'Passport'],
+        ['NATIONAL_ID', 'National ID'],
+        ['BIRTH_CERTIFICATE', 'Birth Certificate'],
+        ['OTHER', 'Other'],
+      ],
+    },
+    { key: 'document_number', label: 'Document number', required: true },
+    { key: 'full_name_on_document', label: 'Name on document' },
+    { key: 'issuing_country', label: 'Issuing country' },
+    { key: 'date_of_birth_on_document', label: 'Date of birth on document', type: 'date' },
+    { key: 'document_issue_date', label: 'Issue date', type: 'date' },
+    { key: 'document_expiry_date', label: 'Expiry date', type: 'date' },
+    { key: 'is_primary_identity_document', label: 'Primary identity document', type: 'checkbox' },
+  ],
+
+  ENGLISH_TEST: [
+    {
+      key: 'english_test_type',
+      label: 'Test type',
+      type: 'select',
+      required: true,
+      options: [
+        ['IELTS', 'IELTS'],
+        ['PTE', 'PTE Academic'],
+        ['TOEFL', 'TOEFL'],
+        ['DUOLINGO', 'Duolingo English Test'],
+        ['OTHER', 'Other'],
+      ],
+    },
+    { key: 'test_date', label: 'Test date', type: 'date' },
+    { key: 'test_registration_reference_number', label: 'Registration reference' },
+    { key: 'overall_score', label: 'Overall score', type: 'number', step: '0.01' },
+    { key: 'listening_score', label: 'Listening score', type: 'number', step: '0.01' },
+    { key: 'reading_score', label: 'Reading score', type: 'number', step: '0.01' },
+    { key: 'writing_score', label: 'Writing score', type: 'number', step: '0.01' },
+    { key: 'speaking_score', label: 'Speaking score', type: 'number', step: '0.01' },
+  ],
+
+  SECONDARY_EDUCATION: [
+    { key: 'country_of_study', label: 'Country of study' },
+    { key: 'school_name', label: 'School name' },
+    { key: 'qualification_name', label: 'Qualification' },
+    { key: 'field_of_study', label: 'Field of study' },
+    { key: 'start_date', label: 'Start date', type: 'date' },
+    {
+      key: 'completed_status',
+      label: 'Completed',
+      type: 'select',
+      options: [
+        ['', 'Choose status'],
+        ['true', 'Yes'],
+        ['false', 'No'],
+      ],
+    },
+    { key: 'completion_date', label: 'Completion date', type: 'date' },
+    { key: 'grade_percentage_score', label: 'Percentage / grade' },
+    { key: 'gpa_cgpa_final_grade', label: 'GPA / final grade' },
+  ],
+
+  TERTIARY_EDUCATION: [
+    { key: 'institution_name', label: 'Institution name' },
+    { key: 'institution_country', label: 'Institution country' },
+    { key: 'qualification_name', label: 'Qualification' },
+    { key: 'field_of_study', label: 'Field of study' },
+    { key: 'start_date', label: 'Start date', type: 'date' },
+    {
+      key: 'completed_status',
+      label: 'Completed',
+      type: 'select',
+      options: [
+        ['', 'Choose status'],
+        ['true', 'Yes'],
+        ['false', 'No'],
+      ],
+    },
+    { key: 'completion_date', label: 'Completion date', type: 'date' },
+    { key: 'grade_percentage_score', label: 'Percentage / grade' },
+    { key: 'gpa_cgpa_final_grade', label: 'GPA / final grade' },
+  ],
+
+  WORK_EXPERIENCE: [
+    { key: 'employer_company_name', label: 'Employer / company', required: true },
+    { key: 'job_title', label: 'Job title', required: true },
+    { key: 'country_of_employment', label: 'Country of employment' },
+    { key: 'employment_type', label: 'Employment type' },
+    { key: 'start_date', label: 'Start date', type: 'date' },
+    { key: 'end_date', label: 'End date', type: 'date' },
+    { key: 'currently_employed', label: 'Currently employed', type: 'checkbox' },
+  ],
+}
+
 
 function formatBytes(bytes) {
   if (!bytes) return '—'
@@ -53,6 +155,7 @@ export default function DocumentsPage() {
   const [studentId, setStudentId] = useState('')
   const [applicationId, setApplicationId] = useState('')
   const [category, setCategory] = useState('IDENTITY')
+  const [details, setDetails] = useState({})
   const [documentName, setDocumentName] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [file, setFile] = useState(null)
@@ -121,12 +224,14 @@ export default function DocumentsPage() {
     formData.append('document_name', documentName.trim())
     if (expiryDate) formData.append('expiry_date', expiryDate)
     formData.append('document_file', file)
+    formData.append('details', JSON.stringify(details))
 
     try {
-      await uploadDocument(formData)
+      await uploadDocumentWithDetails(formData)
       setStudentId('')
       setApplicationId('')
       setCategory('IDENTITY')
+      setDetails({})
       setDocumentName('')
       setExpiryDate('')
       setFile(null)
@@ -242,13 +347,105 @@ export default function DocumentsPage() {
                 id="doc-category"
                 required
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => {
+                  setCategory(e.target.value)
+                  setDetails({})
+                }}
               >
                 {CATEGORIES.map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
             </label>
+            {DOCUMENT_DETAIL_FIELDS[category] ? (
+              <section style={{ gridColumn: '1 / -1' }}>
+                <div className="form-section-heading">
+                  <h3>{categoryLabel[category]} details</h3>
+                  <p className="muted-copy">
+                    Enter the information related to the selected document.
+                  </p>
+                </div>
+
+                <div className="form-grid">
+                  {DOCUMENT_DETAIL_FIELDS[category].map((field) => {
+                    const fieldId = `detail-${field.key}`
+
+                    if (field.type === 'checkbox') {
+                      return (
+                        <label className="form-field" htmlFor={fieldId} key={field.key}>
+                          <span>
+                            <input
+                              id={fieldId}
+                              type="checkbox"
+                              checked={Boolean(details[field.key])}
+                              onChange={(event) =>
+                                setDetails((current) => ({
+                                  ...current,
+                                  [field.key]: event.target.checked,
+                                }))
+                              }
+                            />
+                            {' '}{field.label}
+                          </span>
+                        </label>
+                      )
+                    }
+
+                    return (
+                      <label className="form-field" htmlFor={fieldId} key={field.key}>
+                        <span>
+                          {field.label}
+                          {field.required && <b aria-hidden="true"> *</b>}
+                        </span>
+
+                        {field.type === 'select' ? (
+                          <select
+                            id={fieldId}
+                            required={Boolean(field.required)}
+                            value={details[field.key] ?? ''}
+                            onChange={(event) =>
+                              setDetails((current) => ({
+                                ...current,
+                                [field.key]: event.target.value,
+                              }))
+                            }
+                          >
+                            {!field.options.some(([value]) => value === '') && (
+                              <option value="">Choose an option</option>
+                            )}
+
+                            {field.options.map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            id={fieldId}
+                            type={field.type || 'text'}
+                            step={field.step}
+                            required={Boolean(field.required)}
+                            value={details[field.key] ?? ''}
+                            onChange={(event) =>
+                              setDetails((current) => ({
+                                ...current,
+                                [field.key]: event.target.value,
+                              }))
+                            }
+                          />
+                        )}
+                      </label>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : (
+              <p className="muted-copy" style={{ gridColumn: '1 / -1' }}>
+                No additional structured details are required for this category.
+              </p>
+            )}
+
 
             <label className="form-field" htmlFor="doc-name">
               <span>Document Name *</span>

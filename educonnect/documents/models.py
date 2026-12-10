@@ -60,10 +60,43 @@ class Document(models.Model):
         null=True,
         blank=True,
     )
+
     application = models.ForeignKey(
         "applications.Application",
         on_delete=models.SET_NULL,
         related_name="documents",
+        null=True,
+        blank=True,
+    )
+
+    identity_record = models.ForeignKey(
+        "students.StudentIdentity",
+        on_delete=models.PROTECT,
+        related_name="uploaded_documents",
+        null=True,
+        blank=True,
+    )
+
+    english_test_record = models.ForeignKey(
+        "students.EnglishTest",
+        on_delete=models.PROTECT,
+        related_name="uploaded_documents",
+        null=True,
+        blank=True,
+    )
+
+    education_record = models.ForeignKey(
+        "students.EducationRecord",
+        on_delete=models.PROTECT,
+        related_name="uploaded_documents",
+        null=True,
+        blank=True,
+    )
+
+    work_experience_record = models.ForeignKey(
+        "students.WorkExperience",
+        on_delete=models.PROTECT,
+        related_name="uploaded_documents",
         null=True,
         blank=True,
     )

@@ -1,10 +1,8 @@
 import os
 
-from django.http import FileResponse, JsonResponse
-from django.middleware.csrf import get_token
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -40,6 +38,13 @@ def get_documents_for_user(user):
         return queryset.filter(
             application__university__user=user,
             application__university__status=University.Status.ACTIVE,
+                        application__application_status__in=[
+                "submitted",
+                "under_review",
+                "more_info",
+                "accepted",
+                "rejected",
+            ],
         )
 
     return queryset.none()
@@ -157,8 +162,3 @@ class DocumentVerificationAPIView(APIView):
         )
 
         return Response(DocumentSerializer(document).data, status=status.HTTP_200_OK)
-
-
-@ensure_csrf_cookie
-def csrf_token_view(request):
-    return JsonResponse({"csrfToken": get_token(request)})

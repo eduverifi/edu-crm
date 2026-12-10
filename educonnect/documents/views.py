@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,6 +18,7 @@ from .permissions import IsAgent, IsAgentOrReadOnlyAuthorized
 from .serializers import (
     DocumentAttachSerializer,
     DocumentSerializer,
+    DocumentUploadWithDetailsSerializer,
     DocumentVerificationSerializer,
 )
 
@@ -60,6 +62,32 @@ class DocumentListCreateAPIView(generics.ListCreateAPIView):
         if application_id:
             queryset = queryset.filter(application_id=application_id)
         return queryset
+
+class DocumentUploadWithDetailsAPIView(generics.CreateAPIView):
+    """
+    Upload a document together with its student-related details.
+    Only Agents, Admins and Superusers can use this endpoint.
+    """
+
+    serializer_class = DocumentUploadWithDetailsSerializer
+    permission_classes = [IsAuthenticated, IsAgent]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        document = serializer.save()
+
+        response_serializer = DocumentSerializer(
+            document,
+            context=self.get_serializer_context(),
+        )
+
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class DocumentDetailAPIView(generics.RetrieveUpdateDestroyAPIView):

@@ -15,6 +15,13 @@ export function uploadDocument(formData) {
   })
 }
 
+export function uploadDocumentWithDetails(formData) {
+  return apiRequest('documents/upload-with-details/', {
+    method: 'POST',
+    body: formData,
+  })
+}
+
 export function replaceDocumentFile(id, file) {
   const formData = new FormData()
   formData.append('document_file', file)

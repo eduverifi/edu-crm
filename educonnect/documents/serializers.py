@@ -1,9 +1,18 @@
 import os
+import json
 
+from django.db import transaction
 from rest_framework import serializers
 
 from educonnect.applications.models import Application
 from educonnect.students.models import Student
+
+from educonnect.students.serializers import (
+    EducationRecordSerializer,
+    EnglishTestSerializer,
+    StudentIdentitySerializer,
+    WorkExperienceSerializer,
+)
 
 from .models import Document
 
@@ -120,3 +129,185 @@ class DocumentVerificationSerializer(serializers.ModelSerializer):
             "verification_status",
             "review_comments",
         ]
+
+
+
+class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
+    """
+    Upload a document together with its related student information.
+    """
+
+    student = serializers.PrimaryKeyRelatedField(
+        queryset=Student.objects.all(),
+    )
+    application = serializers.PrimaryKeyRelatedField(
+        queryset=Application.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    details = serializers.JSONField(
+        write_only=True,
+        required=False,
+        default=dict,
+    )
+
+    DETAILS_CONFIG = {
+        Document.DocumentCategory.IDENTITY: (
+            "identity_record",
+            StudentIdentitySerializer,
+        ),
+        Document.DocumentCategory.ENGLISH_TEST: (
+            "english_test_record",
+            EnglishTestSerializer,
+        ),
+        Document.DocumentCategory.SECONDARY_EDUCATION: (
+            "education_record",
+            EducationRecordSerializer,
+        ),
+        Document.DocumentCategory.TERTIARY_EDUCATION: (
+            "education_record",
+            EducationRecordSerializer,
+        ),
+        Document.DocumentCategory.WORK_EXPERIENCE: (
+            "work_experience_record",
+            WorkExperienceSerializer,
+        ),
+    }
+
+    class Meta:
+        model = Document
+        fields = [
+            "student",
+            "application",
+            "document_category",
+            "document_name",
+            "document_file",
+            "expiry_date",
+            "details",
+        ]
+
+    def validate_details(self, value):
+        # Multipart form submissions send JSON as a string.
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except json.JSONDecodeError:
+                raise serializers.ValidationError(
+                    "Document details must contain valid JSON."
+                )
+
+        if not isinstance(value, dict):
+            raise serializers.ValidationError(
+                "Document details must be a JSON object."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        student = attrs["student"]
+        application = attrs.get("application")
+        category = attrs["document_category"]
+        details = attrs.get("details", {})
+
+        # Make sure the selected application belongs to the student.
+        if application and application.student_id != student.id:
+            raise serializers.ValidationError({
+                "application": "Selected application does not belong to this student."
+            })
+
+        configuration = self.DETAILS_CONFIG.get(category)
+
+        # Categories without a structured student-information model
+        # do not require a details record.
+        if configuration is None:
+            if details:
+                raise serializers.ValidationError({
+                    "details": "This document category does not support structured details."
+                })
+
+            self.details_serializer = None
+            self.related_field = None
+            return attrs
+
+        related_field, serializer_class = configuration
+
+        # Verification must happen through the separate verification API.
+        restricted_fields = {
+            "verification_status",
+            "verified_by",
+            "verification_date",
+            "verification_remarks",
+        }
+
+        if category == Document.DocumentCategory.IDENTITY:
+            supplied_restricted_fields = restricted_fields.intersection(details)
+            if supplied_restricted_fields:
+                raise serializers.ValidationError({
+                    "details": "Verification information must be entered through document review."
+                })
+
+        # Match the education level to the selected category.
+        if category == Document.DocumentCategory.SECONDARY_EDUCATION:
+            if details.get("education_level") not in (None, "", "SECONDARY"):
+                raise serializers.ValidationError({
+                    "details": "Secondary Education documents require education_level SECONDARY."
+                })
+
+        if category == Document.DocumentCategory.TERTIARY_EDUCATION:
+            if details.get("education_level") not in (None, "", "TERTIARY"):
+                raise serializers.ValidationError({
+                    "details": "Tertiary Education documents require education_level TERTIARY."
+                })
+
+        # Force the details record to belong to the selected student.
+        details_data = {
+            **details,
+            "student": student.id,
+        }
+
+        # Set education level automatically from document category.
+        if category == Document.DocumentCategory.SECONDARY_EDUCATION:
+            details_data["education_level"] = "SECONDARY"
+
+        elif category == Document.DocumentCategory.TERTIARY_EDUCATION:
+            details_data["education_level"] = "TERTIARY"
+
+        details_serializer = serializer_class(
+            data=details_data,
+            context=self.context,
+        )
+        details_serializer.is_valid(raise_exception=True)
+
+        self.details_serializer = details_serializer
+        self.related_field = related_field
+
+        return attrs
+
+    def create(self, validated_data):
+        validated_data.pop("details", None)
+
+        document = Document(**validated_data)
+
+        try:
+            with transaction.atomic():
+                # First save the related student-information record.
+                if self.details_serializer is not None:
+                    related_record = self.details_serializer.save()
+                    setattr(document, self.related_field, related_record)
+
+                # Then save the document and uploaded file.
+                document.save()
+
+        except Exception:
+            uploaded_file = document.document_file
+
+            if (
+                uploaded_file
+                and uploaded_file.name
+                and uploaded_file._committed
+            ):
+                uploaded_file.storage.delete(uploaded_file.name)
+
+            raise
+
+        return document

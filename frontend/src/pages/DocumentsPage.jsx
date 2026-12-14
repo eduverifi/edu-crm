@@ -50,7 +50,7 @@ const DOCUMENT_DETAIL_FIELDS = {
     { key: 'date_of_birth_on_document', label: 'Date of birth on document', type: 'date' },
     { key: 'document_issue_date', label: 'Issue date', type: 'date' },
     { key: 'document_expiry_date', label: 'Expiry date', type: 'date' },
-    { key: 'is_primary_identity_document', label: 'Primary identity document', type: 'checkbox' },
+    // { key: 'is_primary_identity_document', label: 'Primary identity document', type: 'checkbox' },
   ],
 
   ENGLISH_TEST: [
@@ -495,6 +495,35 @@ export default function DocumentsPage() {
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
             </label>
+
+              {category === 'IDENTITY' && (
+                <label
+                  className="form-field"
+                  htmlFor="primary-identity-document"
+                  style={{
+                    gridColumn: '1 / -1',
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: '10px',
+                  }}
+                >
+                  <input
+                    id="primary-identity-document"
+                    type="checkbox"
+                    checked={Boolean(details.is_primary_identity_document)}
+                    onChange={(event) =>
+                      setDetails((current) => ({
+                        ...current,
+                        is_primary_identity_document: event.target.checked,
+                      }))
+                    }
+                    style={{ width: 'auto' }}
+                  />
+                  <span>Make this the student's primary identity document</span>
+                </label>
+              )}
+
           </div>
           <div className="form-actions">
             <button

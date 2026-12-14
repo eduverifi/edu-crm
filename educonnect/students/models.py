@@ -141,6 +141,17 @@ class StudentIdentity(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student"],
+                condition=models.Q(
+                    is_primary_identity_document=True
+                ),
+                name="uniq_primary_identity_per_student",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.document_type} - {self.student}"
 

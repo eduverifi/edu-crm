@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 import json
 import tempfile
 from datetime import date
@@ -603,3 +604,154 @@ class DocumentAPITests(TestCase):
 
         self.assertEqual(Document.objects.count(), 0)
         self.assertEqual(StudentIdentity.objects.count(), 0)
+
+    def test_new_primary_identity_unsets_previous_primary(self):
+        # Upload the first identity document as primary.
+        first_payload = {
+            "student": self.student.id,
+            "document_category": "IDENTITY",
+            "document_name": "Passport",
+            "document_file": self.create_pdf_file("passport_primary.pdf"),
+            "details": json.dumps({
+                "document_type": "PASSPORT",
+                "document_number": "P1111111",
+                "full_name_on_document": "Test Student",
+                "issuing_country": "India",
+                "is_primary_identity_document": True,
+            }),
+        }
+
+        first_response = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            first_payload,
+            format="multipart",
+        )
+
+        self.assertEqual(first_response.status_code, status.HTTP_201_CREATED)
+
+        first_identity = StudentIdentity.objects.get(
+            document_number="P1111111"
+        )
+        self.assertTrue(first_identity.is_primary_identity_document)
+
+        # Upload another identity document as primary.
+        second_payload = {
+            "student": self.student.id,
+            "document_category": "IDENTITY",
+            "document_name": "National ID",
+            "document_file": self.create_pdf_file("national_id_primary.pdf"),
+            "details": json.dumps({
+                "document_type": "NATIONAL_ID",
+                "document_number": "N2222222",
+                "full_name_on_document": "Test Student",
+                "issuing_country": "India",
+                "is_primary_identity_document": True,
+            }),
+        }
+
+        second_response = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            second_payload,
+            format="multipart",
+        )
+
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_201_CREATED,
+            second_response.data,
+        )
+
+        first_identity.refresh_from_db()
+
+        second_identity = StudentIdentity.objects.get(
+            document_number="N2222222"
+        )
+
+        self.assertFalse(first_identity.is_primary_identity_document)
+        self.assertTrue(second_identity.is_primary_identity_document)
+
+        # Exactly one identity document must be primary.
+        primary_count = StudentIdentity.objects.filter(
+            student=self.student,
+            is_primary_identity_document=True,
+        ).count()
+
+        self.assertEqual(primary_count, 1)
+
+
+    def test_non_primary_identity_upload_keeps_existing_primary(self):
+        # First upload a primary Passport.
+        first_payload = {
+            "student": self.student.id,
+            "document_category": "IDENTITY",
+            "document_name": "Passport",
+            "document_file": self.create_pdf_file("passport_main.pdf"),
+            "details": json.dumps({
+                "document_type": "PASSPORT",
+                "document_number": "P3333333",
+                "is_primary_identity_document": True,
+            }),
+        }
+
+        first_response = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            first_payload,
+            format="multipart",
+        )
+
+        self.assertEqual(first_response.status_code, status.HTTP_201_CREATED)
+
+        # Upload another identity document without selecting primary.
+        second_payload = {
+            "student": self.student.id,
+            "document_category": "IDENTITY",
+            "document_name": "National ID",
+            "document_file": self.create_pdf_file("national_id_secondary.pdf"),
+            "details": json.dumps({
+                "document_type": "NATIONAL_ID",
+                "document_number": "N4444444",
+                "is_primary_identity_document": False,
+            }),
+        }
+
+        second_response = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            second_payload,
+            format="multipart",
+        )
+
+        self.assertEqual(second_response.status_code, status.HTTP_201_CREATED)
+
+        first_identity = StudentIdentity.objects.get(
+            document_number="P3333333"
+        )
+        second_identity = StudentIdentity.objects.get(
+            document_number="N4444444"
+        )
+
+        self.assertTrue(first_identity.is_primary_identity_document)
+        self.assertFalse(second_identity.is_primary_identity_document)
+
+    def test_database_prevents_two_primary_identity_documents_for_one_student(self):
+        StudentIdentity.objects.create(
+            student=self.student,
+            document_type="PASSPORT",
+            document_number="P5555555",
+            is_primary_identity_document=True,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                StudentIdentity.objects.create(
+                    student=self.student,
+                    document_type="NATIONAL_ID",
+                    document_number="N5555555",
+                    is_primary_identity_document=True,
+                )
+
+        primary_count = StudentIdentity.objects.filter(
+            student=self.student,
+            is_primary_identity_document=True,
+        ).count()
+
+        self.assertEqual(primary_count, 1)

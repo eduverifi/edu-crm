@@ -2142,3 +2142,495 @@
   color: #286d49;
   background: #e5f2e9;
 }
+
+/* Course Management Step 1 Form & Listing */
+.course-form-section {
+  padding-top: 20px;
+  border-top: 1px solid #edf0f5;
+  margin-top: 20px;
+}
+
+.course-form-section:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+  margin-top: 0;
+}
+
+.course-field-error {
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.form-field input[aria-invalid='true'],
+.form-field select[aria-invalid='true'],
+.form-field textarea[aria-invalid='true'] {
+  border-color: #d97a83;
+  box-shadow: 0 0 0 3px rgba(189, 77, 88, 0.08);
+}
+
+.course-success-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid #cbead9;
+  border-radius: 8px;
+  color: #1f6b49;
+  background: #effaf3;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.course-code-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #eef4fd;
+  color: #285dbb;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+}
+
+.course-name-cell {
+  display: grid;
+  gap: 2px;
+}
+
+.course-subcopy {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* University Profile Enhancement */
+.uni-profile-wrapper {
+  display: grid;
+  gap: 20px;
+  max-width: 1080px;
+}
+
+.uni-profile-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.uni-profile-success {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid #cbead9;
+  border-radius: 9px;
+  color: #1f6b49;
+  background: #effaf3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.uni-profile-header-card {
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+
+.uni-profile-header-main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.uni-profile-logo-box {
+  width: 76px;
+  height: 76px;
+  flex: 0 0 auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--blue-soft);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.uni-profile-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.uni-profile-logo-fallback {
+  color: var(--blue-dark);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.uni-profile-header-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.uni-profile-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.uni-profile-header-copy h1 {
+  margin: 6px 0 8px;
+  color: var(--ink);
+  font-size: clamp(21px, 2.5vw, 28px);
+  font-weight: 740;
+  letter-spacing: -0.5px;
+}
+
+.uni-profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.uni-profile-meta span,
+.uni-profile-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.uni-profile-meta a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.uni-profile-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.uni-completion-box {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-alt);
+  display: grid;
+  gap: 9px;
+}
+
+.uni-completion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.uni-completion-row strong {
+  color: var(--blue-dark);
+  font-weight: 700;
+}
+
+.uni-completion-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #dce9e0;
+  overflow: hidden;
+}
+
+.uni-completion-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2f855a 0%, #238363 100%);
+  transition: width 220ms ease;
+}
+
+.uni-profile-form,
+.uni-profile-view-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.uni-profile-section {
+  padding: 22px 24px;
+  display: grid;
+  gap: 18px;
+}
+
+.uni-profile-section .info-item span {
+  font-size: 11px;
+}
+
+.uni-profile-section .info-item strong {
+  font-size: 13px;
+}
+
+.uni-section-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.uni-section-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.uni-section-header h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.uni-section-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.uni-info-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid #d7e8dc;
+  border-radius: 8px;
+  background: #f5fbf7;
+  color: #345440;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.uni-info-callout svg {
+  flex: 0 0 auto;
+  color: var(--blue);
+}
+
+.uni-media-edit-grid,
+.uni-media-view-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.uni-media-view-item {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.uni-media-label {
+  color: #53627a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.uni-upload-card {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  border: 1px dashed #c8dbce;
+  border-radius: 9px;
+  background: #fafdfb;
+}
+
+.uni-upload-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.uni-upload-card-head strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.uni-upload-subcopy {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.uni-upload-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.uni-file-trigger {
+  cursor: pointer;
+}
+
+.uni-file-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.uni-file-preview-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.uni-file-preview-meta strong {
+  color: var(--ink);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-file-preview-meta span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.uni-logo-preview-thumb,
+.uni-doc-thumb {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.uni-doc-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.uni-removed-note {
+  margin: 0;
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.uni-campus-view-block {
+  display: grid;
+  gap: 10px;
+}
+
+.uni-campus-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.uni-campus-card {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  overflow: hidden;
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.uni-campus-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(37, 77, 53, 0.08);
+}
+
+.uni-campus-card-new {
+  border-color: #93c9aa;
+}
+
+.uni-campus-card-removed {
+  opacity: 0.55;
+  border-color: #e5b7bc;
+}
+
+.uni-campus-img {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  display: block;
+}
+
+.uni-campus-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.uni-campus-card-footer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uni-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+}
+
+@media (max-width: 768px) {
+  .uni-profile-header-main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .uni-media-edit-grid,
+  .uni-media-view-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .uni-profile-header-card,
+  .uni-profile-section {
+    padding: 16px;
+  }
+
+  .uni-form-footer {
+    padding: 14px 16px;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .uni-form-footer button {
+    width: 100%;
+  }
+}

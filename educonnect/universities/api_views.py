@@ -1,4 +1,7 @@
 from rest_framework import generics
+from rest_framework.parsers import FormParser
+from rest_framework.parsers import JSONParser
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 
 from .models import University
@@ -8,6 +11,7 @@ from .serializers import UniversityProfileSerializer
 
 class UniversityProfileAPIView(generics.RetrieveUpdateAPIView):
     serializer_class = UniversityProfileSerializer
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     permission_classes = [
         IsAuthenticated,
         IsActiveUniversityUser,

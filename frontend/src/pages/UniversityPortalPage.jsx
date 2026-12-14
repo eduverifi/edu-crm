@@ -13,6 +13,8 @@ import {
 import { Link } from 'react-router-dom'
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import UniversityProfileSection from '../components/UniversityProfileSection'
+import { useAuth } from '../context/useAuth'
 import {
   createCourse,
   createDepartment,
@@ -26,44 +28,127 @@ import {
   updateUniversityProfile,
 } from '../services/universityService'
 
+const QUALIFICATION_LEVELS = [
+  'Certificate',
+  'Diploma',
+  'Undergraduate',
+  'Postgraduate',
+  'Doctoral',
+  'Other',
+]
+
+const DURATION_UNITS = ['Months', 'Years']
+const STUDY_MODES = ['Full-time', 'Part-time']
+const DELIVERY_MODES = ['On-campus', 'Online', 'Hybrid']
+
 const emptyDeptForm = { name: '', code: '', description: '' }
 const emptyCourseForm = {
   department_id: '',
+  course_code: '',
   course_name: '',
+  qualification_level: '',
+  degree_type: '',
+  course_duration: '',
+  duration_unit: '',
+  study_mode: '',
+  delivery_mode: '',
+  medium_of_instruction: '',
+  course_description: '',
   course_details: '',
   seat_available: 0,
   application_start_date: '',
   application_end_date: '',
 }
 
-function toProfileForm(data) {
-  return {
-    name: data.name || '',
-    official_email: data.official_email || '',
-    phone_number: data.phone_number || '',
-    website: data.website || '',
-    description: data.description || '',
-    country: data.country || '',
-    state: data.state || '',
-    city: data.city || '',
-    address_line_1: data.address_line_1 || '',
-    address_line_2: data.address_line_2 || '',
-    postal_code: data.postal_code || '',
-    registration_number: data.registration_number || '',
+function validateCourseForm(form) {
+  const errors = {}
+  if (!form.department_id) {
+    errors.department_id = 'Please select a department.'
   }
+  if (form.course_code.trim().length > 30) {
+    errors.course_code = 'Course code cannot exceed 30 characters.'
+  }
+  if (!form.course_name.trim()) {
+    errors.course_name = 'Course name is required.'
+  }
+  if (!form.qualification_level) {
+    errors.qualification_level = 'Please select a qualification level.'
+  }
+  if (form.degree_type.trim().length > 120) {
+    errors.degree_type = 'Degree type cannot exceed 120 characters.'
+  }
+
+  const durationRaw = String(form.course_duration ?? '').trim()
+  const durationNum = Number(durationRaw)
+  if (!durationRaw || !Number.isInteger(durationNum) || durationNum < 1) {
+    errors.course_duration = 'Please enter a valid duration (1 or more).'
+  }
+  if (!form.duration_unit) {
+    errors.duration_unit = 'Please select a duration unit.'
+  }
+  if (!form.study_mode) {
+    errors.study_mode = 'Please select a study mode.'
+  }
+  if (!form.delivery_mode) {
+    errors.delivery_mode = 'Please select a delivery mode.'
+  }
+  if (!form.medium_of_instruction.trim()) {
+    errors.medium_of_instruction = 'Medium of instruction is required.'
+  }
+
+  const seatsRaw = String(form.seat_available ?? '').trim()
+  const seatsNum = Number(seatsRaw)
+  if (seatsRaw === '' || !Number.isInteger(seatsNum) || seatsNum < 0) {
+    errors.seat_available = 'Available seats must be 0 or greater.'
+  }
+  if (!form.application_start_date) {
+    errors.application_start_date = 'Application start date is required.'
+  }
+  if (!form.application_end_date) {
+    errors.application_end_date = 'Application end date is required.'
+  } else if (
+    form.application_start_date &&
+    form.application_end_date < form.application_start_date
+  ) {
+    errors.application_end_date = 'Application end date cannot be earlier than start date.'
+  }
+  return errors
+}
+
+function extractApiFieldErrors(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {}
+  const fieldErrors = {}
+  for (const [key, value] of Object.entries(payload)) {
+    if (key === 'detail' || key === 'non_field_errors') continue
+    if (Array.isArray(value)) {
+      const text = value
+        .map((item) => (typeof item === 'string' ? item : item?.message))
+        .filter(Boolean)
+        .join(' ')
+      if (text) fieldErrors[key] = text
+    } else if (typeof value === 'string' && value) {
+      fieldErrors[key] = value
+    }
+  }
+  return fieldErrors
+}
+
+function formatCourseDuration(course) {
+  if (!course.course_duration) return '—'
+  return course.duration_unit
+    ? `${course.course_duration} ${course.duration_unit}`
+    : String(course.course_duration)
 }
 
 export default function UniversityPortalPage({ section = 'overview' }) {
+  const { user } = useAuth()
   const [university, setUniversity] = useState(null)
-  const [profileForm, setProfileForm] = useState(null)
   const [departments, setDepartments] = useState([])
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busyKey, setBusyKey] = useState('')
-
-  const [savingProfile, setSavingProfile] = useState(false)
 
   const [showDeptForm, setShowDeptForm] = useState(false)
   const [editingDeptId, setEditingDeptId] = useState(null)
@@ -75,6 +160,8 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   const [showCourseForm, setShowCourseForm] = useState(false)
   const [editingCourseId, setEditingCourseId] = useState(null)
   const [courseForm, setCourseForm] = useState(emptyCourseForm)
+  const [courseFieldErrors, setCourseFieldErrors] = useState({})
+  const [courseSuccess, setCourseSuccess] = useState('')
   const [savingCourse, setSavingCourse] = useState(false)
   const [courseSearch, setCourseSearch] = useState('')
   const [courseStatusFilter, setCourseStatusFilter] = useState('ALL')
@@ -89,7 +176,6 @@ export default function UniversityPortalPage({ section = 'overview' }) {
         getCourses(),
       ])
       setUniversity(profileData)
-      setProfileForm(toProfileForm(profileData))
       setDepartments(deptData)
       setCourses(courseData)
     } catch (requestError) {
@@ -109,6 +195,8 @@ export default function UniversityPortalPage({ section = 'overview' }) {
 
   useEffect(() => {
     setActionError('')
+    setCourseSuccess('')
+    setCourseFieldErrors({})
     setShowDeptForm(false)
     setEditingDeptId(null)
     setShowCourseForm(false)
@@ -136,7 +224,18 @@ export default function UniversityPortalPage({ section = 'overview' }) {
       const matchesStatus = courseStatusFilter === 'ALL' || course.status === courseStatusFilter
       const matchesQuery =
         !query ||
-        [course.course_name, course.department_name, course.course_details]
+        [
+          course.course_code,
+          course.course_name,
+          course.department_name,
+          course.qualification_level,
+          course.degree_type,
+          course.study_mode,
+          course.delivery_mode,
+          course.medium_of_instruction,
+          course.course_description,
+          course.course_details,
+        ]
           .filter(Boolean)
           .join(' ')
           .toLowerCase()
@@ -145,19 +244,10 @@ export default function UniversityPortalPage({ section = 'overview' }) {
     })
   }, [courses, courseSearch, courseStatusFilter])
 
-  async function handleSaveProfile(event) {
-    event.preventDefault()
-    setSavingProfile(true)
-    setActionError('')
-    try {
-      const updated = await updateUniversityProfile(profileForm)
-      setUniversity(updated)
-      setProfileForm(toProfileForm(updated))
-    } catch (requestError) {
-      setActionError(requestError.message)
-    } finally {
-      setSavingProfile(false)
-    }
+  async function handleSaveProfile(payload) {
+    const updated = await updateUniversityProfile(payload)
+    setUniversity(updated)
+    return updated
   }
 
   function startAddDepartment() {
@@ -213,6 +303,24 @@ export default function UniversityPortalPage({ section = 'overview' }) {
     }
   }
 
+  function updateCourseField(field, value) {
+    setCourseForm((prev) => ({ ...prev, [field]: value }))
+    setCourseFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
+  function closeCourseForm() {
+    setShowCourseForm(false)
+    setEditingCourseId(null)
+    setCourseForm(emptyCourseForm)
+    setCourseFieldErrors({})
+    setActionError('')
+  }
+
   function startAddCourse() {
     const defaultDept = departments.find((d) => d.status === 'ACTIVE') || departments[0]
     setEditingCourseId(null)
@@ -220,6 +328,8 @@ export default function UniversityPortalPage({ section = 'overview' }) {
       ...emptyCourseForm,
       department_id: defaultDept ? String(defaultDept.id) : '',
     })
+    setCourseFieldErrors({})
+    setCourseSuccess('')
     setShowCourseForm(true)
     setActionError('')
   }
@@ -228,44 +338,71 @@ export default function UniversityPortalPage({ section = 'overview' }) {
     setEditingCourseId(course.course_id)
     setCourseForm({
       department_id: String(course.department_id || ''),
+      course_code: course.course_code || '',
       course_name: course.course_name || '',
+      qualification_level: course.qualification_level || '',
+      degree_type: course.degree_type || '',
+      course_duration: course.course_duration ?? '',
+      duration_unit: course.duration_unit || '',
+      study_mode: course.study_mode || '',
+      delivery_mode: course.delivery_mode || '',
+      medium_of_instruction: course.medium_of_instruction || '',
+      course_description: course.course_description || course.course_details || '',
       course_details: course.course_details || '',
       seat_available: course.seat_available ?? 0,
       application_start_date: course.application_start_date || '',
       application_end_date: course.application_end_date || '',
     })
+    setCourseFieldErrors({})
+    setCourseSuccess('')
     setShowCourseForm(true)
     setActionError('')
   }
 
   async function handleSaveCourse(event) {
     event.preventDefault()
-    if (
-      courseForm.application_start_date &&
-      courseForm.application_end_date &&
-      courseForm.application_end_date < courseForm.application_start_date
-    ) {
-      setActionError('Application end date cannot be earlier than start date.')
+    const validationErrors = validateCourseForm(courseForm)
+    if (Object.keys(validationErrors).length > 0) {
+      setCourseFieldErrors(validationErrors)
+      setActionError('Please review the highlighted fields and fix validation errors.')
       return
     }
     setSavingCourse(true)
     setActionError('')
+    setCourseSuccess('')
+    setCourseFieldErrors({})
     const payload = {
-      ...courseForm,
       department_id: Number(courseForm.department_id),
+      course_code: courseForm.course_code.trim(),
+      course_name: courseForm.course_name.trim(),
+      qualification_level: courseForm.qualification_level,
+      degree_type: courseForm.degree_type.trim(),
+      course_duration: Number(courseForm.course_duration),
+      duration_unit: courseForm.duration_unit,
+      study_mode: courseForm.study_mode,
+      delivery_mode: courseForm.delivery_mode,
+      medium_of_instruction: courseForm.medium_of_instruction.trim(),
+      course_description: courseForm.course_description.trim(),
+      course_details: courseForm.course_details.trim(),
       seat_available: Number(courseForm.seat_available),
+      application_start_date: courseForm.application_start_date,
+      application_end_date: courseForm.application_end_date,
     }
     try {
       if (editingCourseId) {
         await updateCourse(editingCourseId, payload)
+        setCourseSuccess(`Course "${payload.course_name}" updated successfully.`)
       } else {
         await createCourse(payload)
+        setCourseSuccess(`Course "${payload.course_name}" created successfully.`)
       }
       setCourseForm(emptyCourseForm)
       setEditingCourseId(null)
       setShowCourseForm(false)
       await loadAll({ silent: true })
     } catch (requestError) {
+      const apiFieldErrors = extractApiFieldErrors(requestError.payload)
+      setCourseFieldErrors(apiFieldErrors)
       setActionError(requestError.message)
     } finally {
       setSavingCourse(false)
@@ -275,8 +412,12 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   async function handleToggleCourse(course) {
     setBusyKey(`course-${course.course_id}`)
     setActionError('')
+    setCourseSuccess('')
     try {
-      await toggleCourseStatus(course.course_id)
+      const updated = await toggleCourseStatus(course.course_id)
+      setCourseSuccess(
+        `Course "${course.course_name}" is now ${updated?.status || (course.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}.`,
+      )
       await loadAll({ silent: true })
     } catch (requestError) {
       setActionError(requestError.message)
@@ -439,68 +580,12 @@ export default function UniversityPortalPage({ section = 'overview' }) {
         </>
       )}
 
-      {section === 'profile' && profileForm && (
-        <div className="form-container">
-          <Link className="back-link" to="/university/dashboard">
-            <ArrowLeft size={16} /> Back to dashboard
-          </Link>
-          <section className="page-heading" style={{ marginTop: '14px' }}>
-            <div>
-              <p className="eyebrow">INSTITUTION PROFILE</p>
-              <h1>University Profile</h1>
-              <p className="muted-copy">Update your institutional details and contact information.</p>
-            </div>
-            <span className={`status-badge status-${(university?.status || 'active').toLowerCase()}`}>
-              {university?.status || 'ACTIVE'}
-            </span>
-          </section>
-
-          <form className="panel student-form" onSubmit={handleSaveProfile} style={{ marginTop: '18px' }}>
-            <div className="form-grid">
-              {[
-                ['name', 'University Name *', 'text', true],
-                ['official_email', 'Official Email', 'email', false],
-                ['phone_number', 'Phone Number', 'tel', false],
-                ['website', 'Website URL', 'url', false],
-                ['registration_number', 'Registration Number', 'text', false],
-                ['country', 'Country', 'text', false],
-                ['state', 'State', 'text', false],
-                ['city', 'City', 'text', false],
-                ['address_line_1', 'Address Line 1', 'text', false],
-                ['address_line_2', 'Address Line 2', 'text', false],
-                ['postal_code', 'Postal Code', 'text', false],
-              ].map(([field, label, type, required]) => (
-                <label className="form-field" htmlFor={`uni-${field}`} key={field}>
-                  <span>{label}</span>
-                  <input
-                    id={`uni-${field}`}
-                    type={type}
-                    required={required}
-                    value={profileForm[field]}
-                    onChange={(e) => setProfileForm({ ...profileForm, [field]: e.target.value })}
-                  />
-                </label>
-              ))}
-              <label className="form-field field-wide" htmlFor="uni-description">
-                <span>Description</span>
-                <textarea
-                  id="uni-description"
-                  rows="4"
-                  value={profileForm.description}
-                  onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="form-actions">
-              <Link className="secondary-button" to="/university/dashboard">
-                Cancel
-              </Link>
-              <button className="primary-button" disabled={savingProfile} type="submit">
-                {savingProfile ? 'Saving…' : 'Save Profile'} <Check size={17} />
-              </button>
-            </div>
-          </form>
-        </div>
+      {section === 'profile' && university && (
+        <UniversityProfileSection
+          university={university}
+          loginEmail={user?.email}
+          onSaveProfile={handleSaveProfile}
+        />
       )}
 
       {section === 'departments' && (
@@ -680,110 +765,339 @@ export default function UniversityPortalPage({ section = 'overview' }) {
             <div>
               <p className="eyebrow">ACADEMIC PROGRAMS</p>
               <h1>Courses</h1>
-              <p className="muted-copy">Manage course details, available seats, and application windows.</p>
+              <p className="muted-copy">
+                Manage basic course information, academic structure, available seats, and application windows.
+              </p>
             </div>
             <button
               className="primary-button"
               type="button"
               disabled={!departments.length}
-              onClick={() => (showCourseForm ? setShowCourseForm(false) : startAddCourse())}
+              onClick={() => (showCourseForm ? closeCourseForm() : startAddCourse())}
             >
               <Plus size={17} /> {showCourseForm ? 'Close Form' : 'Add Course'}
             </button>
           </section>
 
+          {courseSuccess && (
+            <div className="course-success-banner" role="status">
+              <span>{courseSuccess}</span>
+              <button
+                type="button"
+                className="inline-dismiss"
+                aria-label="Dismiss success message"
+                onClick={() => setCourseSuccess('')}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           {showCourseForm && (
-            <form className="panel student-form form-container" onSubmit={handleSaveCourse}>
+            <form className="panel student-form form-container" onSubmit={handleSaveCourse} noValidate>
               <div className="panel-heading">
-                <h2>{editingCourseId ? 'Edit Course' : 'New Course'}</h2>
+                <div>
+                  <h2>{editingCourseId ? 'Edit Course' : 'Add New Course'}</h2>
+                  <p>Complete basic information, course details, and admission window settings.</p>
+                </div>
               </div>
-              <div className="form-grid">
-                <label className="form-field" htmlFor="course-dept">
-                  <span>Department *</span>
-                  <select
-                    id="course-dept"
-                    required
-                    value={courseForm.department_id}
-                    onChange={(e) => setCourseForm({ ...courseForm, department_id: e.target.value })}
-                  >
-                    <option value="">Choose department</option>
-                    {departments.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.name} ({dept.code})
-                        {dept.status !== 'ACTIVE' ? ` — ${dept.status}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="form-field" htmlFor="course-name">
-                  <span>Course Name *</span>
-                  <input
-                    id="course-name"
-                    required
-                    placeholder="e.g. B.Tech Computer Science"
-                    value={courseForm.course_name}
-                    onChange={(e) => setCourseForm({ ...courseForm, course_name: e.target.value })}
-                  />
-                </label>
-                <label className="form-field" htmlFor="course-seats">
-                  <span>Available Seats *</span>
-                  <input
-                    id="course-seats"
-                    type="number"
-                    min="0"
-                    required
-                    value={courseForm.seat_available}
-                    onChange={(e) => setCourseForm({ ...courseForm, seat_available: e.target.value })}
-                  />
-                </label>
-                <label className="form-field" htmlFor="course-start">
-                  <span>Application Start Date *</span>
-                  <input
-                    id="course-start"
-                    type="date"
-                    required
-                    value={courseForm.application_start_date}
-                    onChange={(e) =>
-                      setCourseForm({ ...courseForm, application_start_date: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="form-field" htmlFor="course-end">
-                  <span>Application End Date *</span>
-                  <input
-                    id="course-end"
-                    type="date"
-                    required
-                    value={courseForm.application_end_date}
-                    onChange={(e) =>
-                      setCourseForm({ ...courseForm, application_end_date: e.target.value })
-                    }
-                  />
-                </label>
-                <label className="form-field field-wide" htmlFor="course-details">
-                  <span>Course Details</span>
-                  <textarea
-                    id="course-details"
-                    rows="3"
-                    placeholder="Eligibility, duration, or program highlights"
-                    value={courseForm.course_details}
-                    onChange={(e) => setCourseForm({ ...courseForm, course_details: e.target.value })}
-                  />
-                </label>
+
+              <div className="course-form-section">
+                <div className="form-section-heading">
+                  <span className="step-number">A</span>
+                  <div>
+                    <h2>SECTION A – Basic Information</h2>
+                    <p>Department placement, course identifiers, qualification level, and degree title.</p>
+                  </div>
+                </div>
+                <div className="form-grid">
+                  <label className="form-field" htmlFor="course-dept">
+                    <span>Department <b>*</b></span>
+                    <select
+                      id="course-dept"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.department_id)}
+                      value={courseForm.department_id}
+                      onChange={(e) => updateCourseField('department_id', e.target.value)}
+                    >
+                      <option value="">Choose department</option>
+                      {departments.map((dept) => (
+                        <option key={dept.id} value={dept.id}>
+                          {dept.name} ({dept.code})
+                          {dept.status !== 'ACTIVE' ? ` — ${dept.status}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {courseFieldErrors.department_id && (
+                      <span className="course-field-error">{courseFieldErrors.department_id}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-code">
+                    <span>Course Code</span>
+                    <input
+                      id="course-code"
+                      type="text"
+                      maxLength={30}
+                      placeholder="e.g. CSE101"
+                      aria-invalid={Boolean(courseFieldErrors.course_code)}
+                      value={courseForm.course_code}
+                      onChange={(e) => updateCourseField('course_code', e.target.value)}
+                    />
+                    {courseFieldErrors.course_code && (
+                      <span className="course-field-error">{courseFieldErrors.course_code}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field field-wide" htmlFor="course-name">
+                    <span>Course Name <b>*</b></span>
+                    <input
+                      id="course-name"
+                      type="text"
+                      maxLength={150}
+                      required
+                      placeholder="e.g. B.Tech Computer Science"
+                      aria-invalid={Boolean(courseFieldErrors.course_name)}
+                      value={courseForm.course_name}
+                      onChange={(e) => updateCourseField('course_name', e.target.value)}
+                    />
+                    {courseFieldErrors.course_name && (
+                      <span className="course-field-error">{courseFieldErrors.course_name}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-qualification-level">
+                    <span>Qualification Level <b>*</b></span>
+                    <select
+                      id="course-qualification-level"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.qualification_level)}
+                      value={courseForm.qualification_level}
+                      onChange={(e) => updateCourseField('qualification_level', e.target.value)}
+                    >
+                      <option value="">Choose qualification level</option>
+                      {QUALIFICATION_LEVELS.map((level) => (
+                        <option key={level} value={level}>
+                          {level}
+                        </option>
+                      ))}
+                    </select>
+                    {courseFieldErrors.qualification_level && (
+                      <span className="course-field-error">{courseFieldErrors.qualification_level}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-degree-type">
+                    <span>Degree Type</span>
+                    <input
+                      id="course-degree-type"
+                      type="text"
+                      maxLength={120}
+                      placeholder="e.g. Bachelor of Technology"
+                      aria-invalid={Boolean(courseFieldErrors.degree_type)}
+                      value={courseForm.degree_type}
+                      onChange={(e) => updateCourseField('degree_type', e.target.value)}
+                    />
+                    {courseFieldErrors.degree_type && (
+                      <span className="course-field-error">{courseFieldErrors.degree_type}</span>
+                    )}
+                  </label>
+                </div>
               </div>
+
+              <div className="course-form-section">
+                <div className="form-section-heading">
+                  <span className="step-number">B</span>
+                  <div>
+                    <h2>SECTION B – Course Details</h2>
+                    <p>Duration, study and delivery modes, language, and academic description.</p>
+                  </div>
+                </div>
+                <div className="form-grid">
+                  <label className="form-field" htmlFor="course-duration">
+                    <span>Course Duration <b>*</b></span>
+                    <input
+                      id="course-duration"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      placeholder="e.g. 4"
+                      aria-invalid={Boolean(courseFieldErrors.course_duration)}
+                      value={courseForm.course_duration}
+                      onChange={(e) => updateCourseField('course_duration', e.target.value)}
+                    />
+                    {courseFieldErrors.course_duration && (
+                      <span className="course-field-error">{courseFieldErrors.course_duration}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-duration-unit">
+                    <span>Duration Unit <b>*</b></span>
+                    <select
+                      id="course-duration-unit"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.duration_unit)}
+                      value={courseForm.duration_unit}
+                      onChange={(e) => updateCourseField('duration_unit', e.target.value)}
+                    >
+                      <option value="">Choose duration unit</option>
+                      {DURATION_UNITS.map((unit) => (
+                        <option key={unit} value={unit}>
+                          {unit}
+                        </option>
+                      ))}
+                    </select>
+                    {courseFieldErrors.duration_unit && (
+                      <span className="course-field-error">{courseFieldErrors.duration_unit}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-study-mode">
+                    <span>Study Mode <b>*</b></span>
+                    <select
+                      id="course-study-mode"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.study_mode)}
+                      value={courseForm.study_mode}
+                      onChange={(e) => updateCourseField('study_mode', e.target.value)}
+                    >
+                      <option value="">Choose study mode</option>
+                      {STUDY_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {mode}
+                        </option>
+                      ))}
+                    </select>
+                    {courseFieldErrors.study_mode && (
+                      <span className="course-field-error">{courseFieldErrors.study_mode}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-delivery-mode">
+                    <span>Delivery Mode <b>*</b></span>
+                    <select
+                      id="course-delivery-mode"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.delivery_mode)}
+                      value={courseForm.delivery_mode}
+                      onChange={(e) => updateCourseField('delivery_mode', e.target.value)}
+                    >
+                      <option value="">Choose delivery mode</option>
+                      {DELIVERY_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {mode}
+                        </option>
+                      ))}
+                    </select>
+                    {courseFieldErrors.delivery_mode && (
+                      <span className="course-field-error">{courseFieldErrors.delivery_mode}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field field-wide" htmlFor="course-medium">
+                    <span>Medium of Instruction <b>*</b></span>
+                    <input
+                      id="course-medium"
+                      type="text"
+                      maxLength={100}
+                      required
+                      placeholder="e.g. English"
+                      aria-invalid={Boolean(courseFieldErrors.medium_of_instruction)}
+                      value={courseForm.medium_of_instruction}
+                      onChange={(e) => updateCourseField('medium_of_instruction', e.target.value)}
+                    />
+                    {courseFieldErrors.medium_of_instruction && (
+                      <span className="course-field-error">{courseFieldErrors.medium_of_instruction}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field field-wide" htmlFor="course-description">
+                    <span>Course Description</span>
+                    <textarea
+                      id="course-description"
+                      rows="4"
+                      placeholder="Describe the course curriculum, focus areas, and learning outcomes"
+                      aria-invalid={Boolean(courseFieldErrors.course_description)}
+                      value={courseForm.course_description}
+                      onChange={(e) => updateCourseField('course_description', e.target.value)}
+                    />
+                    {courseFieldErrors.course_description && (
+                      <span className="course-field-error">{courseFieldErrors.course_description}</span>
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              <div className="course-form-section">
+                <div className="form-section-heading">
+                  <span className="step-number">C</span>
+                  <div>
+                    <h2>SECTION C – Existing Admission Information</h2>
+                    <p>Seat capacity and intake application window dates.</p>
+                  </div>
+                </div>
+                <div className="form-grid">
+                  <label className="form-field" htmlFor="course-seats">
+                    <span>Available Seats <b>*</b></span>
+                    <input
+                      id="course-seats"
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      placeholder="e.g. 60"
+                      aria-invalid={Boolean(courseFieldErrors.seat_available)}
+                      value={courseForm.seat_available}
+                      onChange={(e) => updateCourseField('seat_available', e.target.value)}
+                    />
+                    {courseFieldErrors.seat_available && (
+                      <span className="course-field-error">{courseFieldErrors.seat_available}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-start">
+                    <span>Application Start Date <b>*</b></span>
+                    <input
+                      id="course-start"
+                      type="date"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.application_start_date)}
+                      value={courseForm.application_start_date}
+                      onChange={(e) => updateCourseField('application_start_date', e.target.value)}
+                    />
+                    {courseFieldErrors.application_start_date && (
+                      <span className="course-field-error">{courseFieldErrors.application_start_date}</span>
+                    )}
+                  </label>
+
+                  <label className="form-field" htmlFor="course-end">
+                    <span>Application End Date <b>*</b></span>
+                    <input
+                      id="course-end"
+                      type="date"
+                      required
+                      aria-invalid={Boolean(courseFieldErrors.application_end_date)}
+                      value={courseForm.application_end_date}
+                      onChange={(e) => updateCourseField('application_end_date', e.target.value)}
+                    />
+                    {courseFieldErrors.application_end_date && (
+                      <span className="course-field-error">{courseFieldErrors.application_end_date}</span>
+                    )}
+                  </label>
+                </div>
+              </div>
+
               <div className="form-actions">
                 <button
                   className="secondary-button"
                   type="button"
-                  onClick={() => {
-                    setShowCourseForm(false)
-                    setEditingCourseId(null)
-                  }}
+                  onClick={closeCourseForm}
                 >
                   Cancel
                 </button>
                 <button className="primary-button" disabled={savingCourse} type="submit">
-                  {savingCourse ? 'Saving…' : editingCourseId ? 'Update Course' : 'Create Course'}
+                  {savingCourse ? 'Saving…' : 'Save Course'} <Check size={16} />
                 </button>
               </div>
             </form>
@@ -795,7 +1109,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                 <Search size={18} />
                 <input
                   aria-label="Search courses"
-                  placeholder="Search by course or department…"
+                  placeholder="Search by code, course name, department, or level…"
                   value={courseSearch}
                   onChange={(e) => setCourseSearch(e.target.value)}
                 />
@@ -818,8 +1132,11 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Course</th>
+                      <th>Course Code</th>
+                      <th>Course Name</th>
                       <th>Department</th>
+                      <th>Qualification Level</th>
+                      <th>Duration</th>
                       <th>Seats</th>
                       <th>Application Window</th>
                       <th>Status</th>
@@ -831,8 +1148,24 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                       const isBusy = busyKey === `course-${course.course_id}`
                       return (
                         <tr key={course.course_id}>
-                          <td><strong>{course.course_name}</strong></td>
+                          <td>
+                            {course.course_code ? (
+                              <span className="course-code-pill">{course.course_code}</span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td>
+                            <div className="course-name-cell">
+                              <strong>{course.course_name}</strong>
+                              {course.degree_type && (
+                                <small className="course-subcopy">{course.degree_type}</small>
+                              )}
+                            </div>
+                          </td>
                           <td>{course.department_name}</td>
+                          <td>{course.qualification_level || '—'}</td>
+                          <td>{formatCourseDuration(course)}</td>
                           <td>{course.seat_available}</td>
                           <td>{course.application_start_date} → {course.application_end_date}</td>
                           <td>

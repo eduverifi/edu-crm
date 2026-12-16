@@ -425,6 +425,30 @@ class StudentIdentitySerializer(_StudentOwnedSerializerMixin, serializers.ModelS
             raise serializers.ValidationError({"document_type": "Document type is required."})
         if not doc_number:
             raise serializers.ValidationError({"document_number": "Document number is required."})
+        if doc_type == "PASSPORT" and not issuing_country:
+            raise serializers.ValidationError({"issuing_country": "Issuing country is required for a passport."})
+
+        dob_on_doc = attrs.get(
+            "date_of_birth_on_document",
+            getattr(self.instance, "date_of_birth_on_document", None),
+        )
+        if dob_on_doc and dob_on_doc >= timezone.localdate():
+            raise serializers.ValidationError(
+                {"date_of_birth_on_document": "Date of birth on document must be in the past."},
+            )
+
+        issue_date = attrs.get(
+            "document_issue_date",
+            getattr(self.instance, "document_issue_date", None),
+        )
+        expiry_date = attrs.get(
+            "document_expiry_date",
+            getattr(self.instance, "document_expiry_date", None),
+        )
+        if issue_date and expiry_date and expiry_date <= issue_date:
+            raise serializers.ValidationError(
+                {"document_expiry_date": "Document expiry date must be after issue date."},
+            )
 
         attrs["document_type"] = doc_type
         attrs["issuing_country"] = issuing_country
@@ -492,7 +516,29 @@ class EnglishTestSerializer(_StudentOwnedSerializerMixin, serializers.ModelSeria
         read_only_fields = ("id", "created_at", "updated_at")
 
     def validate(self, attrs):
-        return self._resolve_student_for_request(attrs)
+        attrs = self._resolve_student_for_request(attrs)
+        test_type = (
+            attrs.get("english_test_type", getattr(self.instance, "english_test_type", "")) or ""
+        ).strip()
+        if not test_type:
+            raise serializers.ValidationError({"english_test_type": "English test type is required."})
+        attrs["english_test_type"] = test_type
+
+        test_date = attrs.get("test_date", getattr(self.instance, "test_date", None))
+        if test_date and test_date > timezone.localdate():
+            raise serializers.ValidationError({"test_date": "Test date cannot be in the future."})
+
+        for score_field in (
+            "overall_score",
+            "listening_score",
+            "reading_score",
+            "writing_score",
+            "speaking_score",
+        ):
+            score_val = attrs.get(score_field)
+            if score_val is not None and score_val < 0:
+                raise serializers.ValidationError({score_field: "Score cannot be negative."})
+        return attrs
 
 
 class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelSerializer):
@@ -507,7 +553,45 @@ class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         read_only_fields = ("id", "created_at", "updated_at")
 
     def validate(self, attrs):
-        return self._resolve_student_for_request(attrs)
+        attrs = self._resolve_student_for_request(attrs)
+        level = attrs.get("education_level", getattr(self.instance, "education_level", ""))
+        school_name = (
+            attrs.get("school_name", getattr(self.instance, "school_name", "")) or ""
+        ).strip()
+        institution_name = (
+            attrs.get("institution_name", getattr(self.instance, "institution_name", "")) or ""
+        ).strip()
+        qualification = (
+            attrs.get("qualification_name", getattr(self.instance, "qualification_name", "")) or ""
+        ).strip()
+
+        if "school_name" in attrs:
+            attrs["school_name"] = school_name
+        if "institution_name" in attrs:
+            attrs["institution_name"] = institution_name
+        if "qualification_name" in attrs:
+            attrs["qualification_name"] = qualification
+
+        if level == EducationRecord.EducationLevel.SECONDARY and not school_name:
+            raise serializers.ValidationError({"school_name": "School name is required."})
+        if level == EducationRecord.EducationLevel.TERTIARY and not institution_name:
+            raise serializers.ValidationError({"institution_name": "Institution name is required."})
+        if level in {
+            EducationRecord.EducationLevel.SECONDARY,
+            EducationRecord.EducationLevel.TERTIARY,
+        } and not qualification:
+            raise serializers.ValidationError({"qualification_name": "Qualification is required."})
+
+        start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        completion_date = attrs.get(
+            "completion_date",
+            getattr(self.instance, "completion_date", None),
+        )
+        if start_date and completion_date and completion_date < start_date:
+            raise serializers.ValidationError(
+                {"completion_date": "Completion date cannot be earlier than start date."},
+            )
+        return attrs
 
 
 class WorkExperienceSerializer(_StudentOwnedSerializerMixin, serializers.ModelSerializer):
@@ -522,4 +606,34 @@ class WorkExperienceSerializer(_StudentOwnedSerializerMixin, serializers.ModelSe
         read_only_fields = ("id", "created_at", "updated_at")
 
     def validate(self, attrs):
-        return self._resolve_student_for_request(attrs)
+        attrs = self._resolve_student_for_request(attrs)
+        employer = (
+            attrs.get("employer_company_name", getattr(self.instance, "employer_company_name", ""))
+            or ""
+        ).strip()
+        job_title = (
+            attrs.get("job_title", getattr(self.instance, "job_title", "")) or ""
+        ).strip()
+        if not employer:
+            raise serializers.ValidationError(
+                {"employer_company_name": "Employer / company name is required."},
+            )
+        if not job_title:
+            raise serializers.ValidationError({"job_title": "Job title is required."})
+        attrs["employer_company_name"] = employer
+        attrs["job_title"] = job_title
+
+        currently_employed = attrs.get(
+            "currently_employed",
+            getattr(self.instance, "currently_employed", False),
+        )
+        if currently_employed:
+            attrs["end_date"] = None
+
+        start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
+        if start_date and end_date and end_date < start_date:
+            raise serializers.ValidationError(
+                {"end_date": "End date cannot be earlier than start date."},
+            )
+        return attrs

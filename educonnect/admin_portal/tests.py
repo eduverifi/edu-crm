@@ -141,3 +141,25 @@ class AdminPortalAPITests(TestCase):
         self.assertEqual(len(agencies_res.data), 2)
         self.assertGreaterEqual(agencies_res.data[0]["agents_count"], 1)
         self.assertEqual(agencies_res.data[0]["agents"][0]["role"], "OWNER")
+
+        # Blank agency_name or missing password is rejected cleanly
+        blank_agency = self.client.post(
+            "/api/admin/agents/",
+            {
+                "agency_name": "   ",
+                "name": "Agent Three",
+                "email": "a3@example.com",
+                "password": "Strong-agent-password-3!",
+            },
+            format="json",
+        )
+        self.assertEqual(blank_agency.status_code, 400)
+        self.assertIn("agency_name", blank_agency.data)
+
+        missing_pw = self.client.post(
+            "/api/admin/agents/",
+            {"name": "Agent Four", "email": "a4@example.com"},
+            format="json",
+        )
+        self.assertEqual(missing_pw.status_code, 400)
+        self.assertIn("password", missing_pw.data)

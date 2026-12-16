@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
+import { countryOptions } from '../constants/countries'
 import { getAgencyLinks, onboardOrLinkStudent } from '../services/studentService'
 
 const emptyOnboardForm = {
@@ -48,11 +49,40 @@ export default function StudentsPage() {
 
   async function handleOnboardOrLink(event) {
     event.preventDefault()
-    setSubmitting(true)
     setActionError('')
     setActionSuccess('')
+    const email = form.email_address.trim()
+    const docNumber = form.document_number.trim()
+    const mobile = form.mobile_number.trim()
+    if (!email && !docNumber) {
+      setActionError('Enter an email address or ID / passport number.')
+      return
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setActionError('Enter a valid email address.')
+      return
+    }
+    if (mobile) {
+      const digits = mobile.replace(/\D/g, '')
+      if (!/^\+?[\d\s().-]{7,25}$/.test(mobile) || digits.length < 7 || digits.length > 15) {
+        setActionError('Enter a valid mobile number (7 to 15 digits).')
+        return
+      }
+    }
+    if (docNumber && form.document_type === 'PASSPORT' && !form.issuing_country.trim()) {
+      setActionError('Issuing country is required when entering a passport number.')
+      return
+    }
+    setSubmitting(true)
     try {
-      const result = await onboardOrLinkStudent(form)
+      const result = await onboardOrLinkStudent({
+        ...form,
+        email_address: email,
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        mobile_number: mobile,
+        document_number: docNumber,
+      })
       setActionSuccess(result.detail || 'Student processed successfully.')
       setForm(emptyOnboardForm)
       setShowAddForm(false)
@@ -113,7 +143,7 @@ export default function StudentsPage() {
       )}
 
       {showAddForm && (
-        <form className="panel student-form form-container" onSubmit={handleOnboardOrLink}>
+        <form className="panel student-form form-container" noValidate onSubmit={handleOnboardOrLink}>
           <div className="panel-heading">
             <div>
               <h2>Add or Link Student</h2>
@@ -160,12 +190,15 @@ export default function StudentsPage() {
             </label>
             <label className="form-field" htmlFor="onboard-country">
               <span>Country</span>
-              <input
+              <select
                 id="onboard-country"
-                placeholder="Country"
                 value={form.country}
                 onChange={(e) => setForm({ ...form, country: e.target.value })}
-              />
+              >
+                {countryOptions.map(([optValue, optLabel]) => (
+                  <option key={optValue} value={optValue}>{optLabel}</option>
+                ))}
+              </select>
             </label>
             <label className="form-field" htmlFor="onboard-doc-type">
               <span>Primary ID type</span>
@@ -181,13 +214,21 @@ export default function StudentsPage() {
               </select>
             </label>
             <label className="form-field" htmlFor="onboard-doc-country">
-              <span>ID issuing country</span>
-              <input
+              <span>
+                ID issuing country
+                {form.document_number.trim() && form.document_type === 'PASSPORT' && (
+                  <b aria-hidden="true"> *</b>
+                )}
+              </span>
+              <select
                 id="onboard-doc-country"
-                placeholder="Issuing country"
                 value={form.issuing_country}
                 onChange={(e) => setForm({ ...form, issuing_country: e.target.value })}
-              />
+              >
+                {countryOptions.map(([optValue, optLabel]) => (
+                  <option key={optValue} value={optValue}>{optLabel}</option>
+                ))}
+              </select>
             </label>
             <label className="form-field" htmlFor="onboard-doc-number">
               <span>ID / Passport number</span>

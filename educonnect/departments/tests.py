@@ -142,3 +142,18 @@ def test_existing_department_pages_still_work():
 
     assert client.get("/legacy/university/departments/").status_code == status.HTTP_200_OK
     assert client.get("/legacy/university/departments/add/").status_code == status.HTTP_200_OK
+
+
+def test_department_rejects_whitespace_name_and_code():
+    user, _ = create_university("ws@example.com", "Whitespace Uni")
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    res = client.post(
+        "/api/departments/",
+        {"name": "   ", "code": "   "},
+        format="json",
+    )
+    assert res.status_code == status.HTTP_400_BAD_REQUEST
+    assert "name" in res.data
+    assert "code" in res.data

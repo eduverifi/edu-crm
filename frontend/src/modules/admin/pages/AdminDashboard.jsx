@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../../context/useAuth'
+import { countryOptions } from '../../../constants/countries'
 import {
   createAdminAgency,
   createAdminUniversity,
@@ -110,11 +111,37 @@ export default function AdminDashboard({ section = 'overview' }) {
 
   async function handleCreateUniversity(event) {
     event.preventDefault()
-    setSavingUni(true)
     setUniFormError('')
     setSuccessMessage('')
+    const name = uniForm.name.trim()
+    const userName = uniForm.user_name.trim()
+    const userEmail = uniForm.user_email.trim()
+    if (!name) {
+      setUniFormError('University name is required.')
+      return
+    }
+    if (!userName) {
+      setUniFormError('Contact / Admin name is required.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail)) {
+      setUniFormError('Enter a valid university login email address.')
+      return
+    }
+    if (uniForm.user_password.length < 8) {
+      setUniFormError('Initial password must be at least 8 characters.')
+      return
+    }
+    setSavingUni(true)
     try {
-      const created = await createAdminUniversity(uniForm)
+      const created = await createAdminUniversity({
+        ...uniForm,
+        name,
+        user_name: userName,
+        user_email: userEmail,
+        country: uniForm.country.trim(),
+        city: uniForm.city.trim(),
+      })
       setUniForm(emptyUniversityForm)
       setShowUniForm(false)
       setSuccessMessage(`University account "${created.name}" created.`)
@@ -172,7 +199,10 @@ export default function AdminDashboard({ section = 'overview' }) {
 
   async function handleResetUniversityPassword(event, universityId) {
     event.preventDefault()
-    if (!resetPasswordValue) return
+    if (resetPasswordValue.length < 8) {
+      setError('New password must be at least 8 characters.')
+      return
+    }
     setBusyId(`pw-${universityId}`)
     setError('')
     setSuccessMessage('')
@@ -190,11 +220,37 @@ export default function AdminDashboard({ section = 'overview' }) {
 
   async function handleCreateAgent(event) {
     event.preventDefault()
-    setSavingAgent(true)
     setAgentFormError('')
     setSuccessMessage('')
+    const agencyName = agentForm.agency_name.trim()
+    const ownerName = agentForm.name.trim()
+    const ownerEmail = agentForm.email.trim()
+    if (!agencyName) {
+      setAgentFormError('Agency name is required.')
+      return
+    }
+    if (!ownerName) {
+      setAgentFormError('Agency owner name is required.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
+      setAgentFormError('Enter a valid owner login email address.')
+      return
+    }
+    if (agentForm.password.length < 8) {
+      setAgentFormError('Initial password must be at least 8 characters.')
+      return
+    }
+    setSavingAgent(true)
     try {
-      const created = await createAdminAgency(agentForm)
+      const created = await createAdminAgency({
+        ...agentForm,
+        agency_name: agencyName,
+        name: ownerName,
+        email: ownerEmail,
+        country: agentForm.country.trim(),
+        city: agentForm.city.trim(),
+      })
       setAgentForm(emptyAgentForm)
       setShowAgentForm(false)
       setSuccessMessage(`Agency "${created.agency_title || created.name || created.email}" created.`)
@@ -394,9 +450,9 @@ export default function AdminDashboard({ section = 'overview' }) {
                   </div>
 
                   {showUniForm && (
-                    <form className="admin-form-card" onSubmit={handleCreateUniversity}>
+                    <form className="admin-form-card" noValidate onSubmit={handleCreateUniversity}>
                       <label className="admin-field" htmlFor="uni-name">
-                        <span>University Name *</span>
+                        <span>University Name <b>*</b></span>
                         <input
                           id="uni-name"
                           required
@@ -406,7 +462,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         />
                       </label>
                       <label className="admin-field" htmlFor="uni-user-name">
-                        <span>Contact / Admin Name *</span>
+                        <span>Contact / Admin Name <b>*</b></span>
                         <input
                           id="uni-user-name"
                           required
@@ -416,7 +472,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         />
                       </label>
                       <label className="admin-field" htmlFor="uni-user-email">
-                        <span>Login Email *</span>
+                        <span>Login Email <b>*</b></span>
                         <input
                           id="uni-user-email"
                           required
@@ -427,7 +483,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         />
                       </label>
                       <label className="admin-field" htmlFor="uni-user-password">
-                        <span>Initial Password *</span>
+                        <span>Initial Password <b>*</b></span>
                         <input
                           id="uni-user-password"
                           required
@@ -440,12 +496,15 @@ export default function AdminDashboard({ section = 'overview' }) {
                       </label>
                       <label className="admin-field" htmlFor="uni-country">
                         <span>Country</span>
-                        <input
+                        <select
                           id="uni-country"
-                          placeholder="Country"
                           value={uniForm.country}
                           onChange={(e) => setUniForm({ ...uniForm, country: e.target.value })}
-                        />
+                        >
+                          {countryOptions.map(([optValue, optLabel]) => (
+                            <option key={optValue} value={optValue}>{optLabel}</option>
+                          ))}
+                        </select>
                       </label>
                       <label className="admin-field" htmlFor="uni-city">
                         <span>City</span>
@@ -671,9 +730,9 @@ export default function AdminDashboard({ section = 'overview' }) {
                   </div>
 
                   {showAgentForm && (
-                    <form className="admin-form-card" onSubmit={handleCreateAgent}>
+                    <form className="admin-form-card" noValidate onSubmit={handleCreateAgent}>
                       <label className="admin-field" htmlFor="agent-agency-name">
-                        <span>Agency Name *</span>
+                        <span>Agency Name <b>*</b></span>
                         <input
                           id="agent-agency-name"
                           required
@@ -683,7 +742,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         />
                       </label>
                       <label className="admin-field" htmlFor="agent-name">
-                        <span>Agency Owner Name *</span>
+                        <span>Agency Owner Name <b>*</b></span>
                         <input
                           id="agent-name"
                           required
@@ -693,7 +752,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         />
                       </label>
                       <label className="admin-field" htmlFor="agent-email">
-                        <span>Owner Login Email *</span>
+                        <span>Owner Login Email <b>*</b></span>
                         <input
                           id="agent-email"
                           required
@@ -705,12 +764,15 @@ export default function AdminDashboard({ section = 'overview' }) {
                       </label>
                       <label className="admin-field" htmlFor="agent-country">
                         <span>Country</span>
-                        <input
+                        <select
                           id="agent-country"
-                          placeholder="e.g. India"
                           value={agentForm.country}
                           onChange={(e) => setAgentForm({ ...agentForm, country: e.target.value })}
-                        />
+                        >
+                          {countryOptions.map(([optValue, optLabel]) => (
+                            <option key={optValue} value={optValue}>{optLabel}</option>
+                          ))}
+                        </select>
                       </label>
                       <label className="admin-field" htmlFor="agent-city">
                         <span>City</span>
@@ -722,7 +784,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         />
                       </label>
                       <label className="admin-field" htmlFor="agent-password">
-                        <span>Initial Password *</span>
+                        <span>Initial Password <b>*</b></span>
                         <input
                           id="agent-password"
                           required

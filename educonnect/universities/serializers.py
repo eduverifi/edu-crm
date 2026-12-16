@@ -141,6 +141,13 @@ class UniversityProfileSerializer(serializers.ModelSerializer):
     def get_profile_completion(self, obj):
         return obj.calculate_profile_completion()
 
+    def validate_name(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            msg = "University name is required."
+            raise serializers.ValidationError(msg)
+        return cleaned
+
     def validate_phone_number(self, value):
         validate_phone_format(value)
         return (value or "").strip()

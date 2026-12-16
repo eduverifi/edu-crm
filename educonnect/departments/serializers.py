@@ -26,28 +26,36 @@ class DepartmentSerializer(serializers.ModelSerializer):
         ]
 
     def validate_name(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            message = "Department name is required."
+            raise serializers.ValidationError(message)
         departments = Department.objects.filter(
             university__user=self.context["request"].user,
-            name__iexact=value,
+            name__iexact=cleaned,
         )
         if self.instance:
             departments = departments.exclude(pk=self.instance.pk)
         if departments.exists():
             message = "A department with this name already exists."
             raise serializers.ValidationError(message)
-        return value
+        return cleaned
 
     def validate_code(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            message = "Department code is required."
+            raise serializers.ValidationError(message)
         departments = Department.objects.filter(
             university__user=self.context["request"].user,
-            code__iexact=value,
+            code__iexact=cleaned,
         )
         if self.instance:
             departments = departments.exclude(pk=self.instance.pk)
         if departments.exists():
             message = "A department with this code already exists."
             raise serializers.ValidationError(message)
-        return value
+        return cleaned
 
 
 class DepartmentStatusSerializer(serializers.ModelSerializer):

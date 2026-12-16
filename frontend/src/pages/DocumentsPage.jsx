@@ -3,6 +3,7 @@ import { Download, FileCheck2, Lock, Plus, Search, Trash2, Upload } from 'lucide
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
+import { countryOptions } from '../constants/countries'
 import { useAuth } from '../context/useAuth'
 import {
   deleteDocument,
@@ -43,7 +44,7 @@ const DOCUMENT_DETAIL_FIELDS = {
     },
     { key: 'document_number', label: 'Document number', required: true },
     { key: 'full_name_on_document', label: 'Name on document' },
-    { key: 'issuing_country', label: 'Issuing country' },
+    { key: 'issuing_country', label: 'Issuing country', type: 'select', options: countryOptions },
     { key: 'date_of_birth_on_document', label: 'Date of birth on document', type: 'date' },
     { key: 'document_issue_date', label: 'Issue date', type: 'date' },
     { key: 'document_expiry_date', label: 'Expiry date', type: 'date' },
@@ -65,17 +66,17 @@ const DOCUMENT_DETAIL_FIELDS = {
     },
     { key: 'test_date', label: 'Test date', type: 'date' },
     { key: 'test_registration_reference_number', label: 'Registration reference' },
-    { key: 'overall_score', label: 'Overall score', type: 'number', step: '0.01' },
-    { key: 'listening_score', label: 'Listening score', type: 'number', step: '0.01' },
-    { key: 'reading_score', label: 'Reading score', type: 'number', step: '0.01' },
-    { key: 'writing_score', label: 'Writing score', type: 'number', step: '0.01' },
-    { key: 'speaking_score', label: 'Speaking score', type: 'number', step: '0.01' },
+    { key: 'overall_score', label: 'Overall score', type: 'number', step: '0.01', min: '0' },
+    { key: 'listening_score', label: 'Listening score', type: 'number', step: '0.01', min: '0' },
+    { key: 'reading_score', label: 'Reading score', type: 'number', step: '0.01', min: '0' },
+    { key: 'writing_score', label: 'Writing score', type: 'number', step: '0.01', min: '0' },
+    { key: 'speaking_score', label: 'Speaking score', type: 'number', step: '0.01', min: '0' },
   ],
 
   SECONDARY_EDUCATION: [
-    { key: 'country_of_study', label: 'Country of study' },
-    { key: 'school_name', label: 'School name' },
-    { key: 'qualification_name', label: 'Qualification' },
+    { key: 'country_of_study', label: 'Country of study', type: 'select', options: countryOptions },
+    { key: 'school_name', label: 'School name', required: true },
+    { key: 'qualification_name', label: 'Qualification', required: true },
     { key: 'field_of_study', label: 'Field of study' },
     { key: 'start_date', label: 'Start date', type: 'date' },
     {
@@ -94,9 +95,9 @@ const DOCUMENT_DETAIL_FIELDS = {
   ],
 
   TERTIARY_EDUCATION: [
-    { key: 'institution_name', label: 'Institution name' },
-    { key: 'institution_country', label: 'Institution country' },
-    { key: 'qualification_name', label: 'Qualification' },
+    { key: 'institution_name', label: 'Institution name', required: true },
+    { key: 'institution_country', label: 'Institution country', type: 'select', options: countryOptions },
+    { key: 'qualification_name', label: 'Qualification', required: true },
     { key: 'field_of_study', label: 'Field of study' },
     { key: 'start_date', label: 'Start date', type: 'date' },
     {
@@ -117,7 +118,7 @@ const DOCUMENT_DETAIL_FIELDS = {
   WORK_EXPERIENCE: [
     { key: 'employer_company_name', label: 'Employer / company', required: true },
     { key: 'job_title', label: 'Job title', required: true },
-    { key: 'country_of_employment', label: 'Country of employment' },
+    { key: 'country_of_employment', label: 'Country of employment', type: 'select', options: countryOptions },
     { key: 'employment_type', label: 'Employment type' },
     { key: 'start_date', label: 'Start date', type: 'date' },
     { key: 'end_date', label: 'End date', type: 'date' },
@@ -131,6 +132,9 @@ function formatBytes(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
+
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+const ALLOWED_DOCUMENT_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png'])
 
 const EDITABLE_APPLICATION_STATUSES = new Set(['draft', 'ready', 'more_info'])
 
@@ -205,12 +209,87 @@ export default function DocumentsPage() {
 
   async function handleUpload(event) {
     event.preventDefault()
+    setActionError('')
+    if (isAgency && !studentId) {
+      setActionError('Please choose a linked student.')
+      return
+    }
+    const categoryFields = DOCUMENT_DETAIL_FIELDS[category] || []
+    for (const field of categoryFields) {
+      const isConditionallyRequired =
+        category === 'IDENTITY' &&
+        field.key === 'issuing_country' &&
+        details.document_type === 'PASSPORT'
+      if ((field.required || isConditionallyRequired) && !String(details[field.key] ?? '').trim()) {
+        setActionError(`${field.label} is required.`)
+        return
+      }
+      if (field.type === 'number' && String(details[field.key] ?? '').trim() !== '') {
+        if (Number(details[field.key]) < 0) {
+          setActionError(`${field.label} cannot be negative.`)
+          return
+        }
+      }
+    }
+    if (category === 'IDENTITY') {
+      const todayIso = new Date().toISOString().slice(0, 10)
+      if (details.date_of_birth_on_document && details.date_of_birth_on_document >= todayIso) {
+        setActionError('Date of birth on document must be in the past.')
+        return
+      }
+      if (
+        details.document_issue_date &&
+        details.document_expiry_date &&
+        details.document_expiry_date <= details.document_issue_date
+      ) {
+        setActionError('Document expiry date must be after issue date.')
+        return
+      }
+    }
+    if (category === 'ENGLISH_TEST' && details.test_date) {
+      const todayIso = new Date().toISOString().slice(0, 10)
+      if (details.test_date > todayIso) {
+        setActionError('Test date cannot be in the future.')
+        return
+      }
+    }
+    if (
+      (category === 'SECONDARY_EDUCATION' || category === 'TERTIARY_EDUCATION') &&
+      details.start_date &&
+      details.completion_date &&
+      details.completion_date < details.start_date
+    ) {
+      setActionError('Completion date cannot be earlier than start date.')
+      return
+    }
+    if (
+      category === 'WORK_EXPERIENCE' &&
+      !details.currently_employed &&
+      details.start_date &&
+      details.end_date &&
+      details.end_date < details.start_date
+    ) {
+      setActionError('End date cannot be earlier than start date.')
+      return
+    }
+    if (!documentName.trim()) {
+      setActionError('Document name is required.')
+      return
+    }
     if (!file) {
       setActionError('Please choose a PDF, JPG, JPEG, or PNG file to upload.')
       return
     }
+    const ext = file.name.split('.').pop()?.toLowerCase() || ''
+    if (!ALLOWED_DOCUMENT_EXTENSIONS.has(ext)) {
+      setActionError('Unsupported file format. Upload a PDF, JPG, JPEG, or PNG file.')
+      return
+    }
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      setActionError('Document file size cannot exceed 10 MB.')
+      return
+    }
     setUploading(true)
-    setActionError('')
     const formData = new FormData()
     if (isAgency) formData.append('student', studentId)
     formData.append('document_category', category)
@@ -337,14 +416,14 @@ export default function DocumentsPage() {
       {actionError && <div className="inline-error" role="alert">{actionError}</div>}
 
       {canUploadOrEdit && showUpload && (
-        <form className="panel student-form form-container" onSubmit={handleUpload}>
+        <form className="panel student-form form-container" noValidate onSubmit={handleUpload}>
           <div className="panel-heading">
             <h2>Upload Document</h2>
           </div>
           <div className="form-grid">
             {isAgency && (
               <label className="form-field" htmlFor="doc-student">
-                <span>Linked Student *</span>
+                <span>Linked Student <b>*</b></span>
                 <select
                   id="doc-student"
                   required
@@ -362,7 +441,7 @@ export default function DocumentsPage() {
             )}
 
             <label className="form-field" htmlFor="doc-category">
-              <span>Category *</span>
+              <span>Category <b>*</b></span>
               <select
                 id="doc-category"
                 required
@@ -399,12 +478,14 @@ export default function DocumentsPage() {
                               id={fieldId}
                               type="checkbox"
                               checked={Boolean(details[field.key])}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                const checked = event.target.checked
                                 setDetails((current) => ({
                                   ...current,
-                                  [field.key]: event.target.checked,
+                                  [field.key]: checked,
+                                  ...(field.key === 'currently_employed' && checked ? { end_date: '' } : {}),
                                 }))
-                              }
+                              }}
                             />
                             {' '}{field.label}
                           </span>
@@ -412,17 +493,28 @@ export default function DocumentsPage() {
                       )
                     }
 
+                    const isConditionallyRequired =
+                      category === 'IDENTITY' &&
+                      field.key === 'issuing_country' &&
+                      details.document_type === 'PASSPORT'
+                    const isRequiredField = Boolean(field.required) || isConditionallyRequired
+                    const isDisabled =
+                      category === 'WORK_EXPERIENCE' &&
+                      field.key === 'end_date' &&
+                      Boolean(details.currently_employed)
+
                     return (
                       <label className="form-field" htmlFor={fieldId} key={field.key}>
                         <span>
                           {field.label}
-                          {field.required && <b aria-hidden="true"> *</b>}
+                          {isRequiredField && <b aria-hidden="true"> *</b>}
                         </span>
 
                         {field.type === 'select' ? (
                           <select
                             id={fieldId}
-                            required={Boolean(field.required)}
+                            disabled={isDisabled}
+                            required={isRequiredField}
                             value={details[field.key] ?? ''}
                             onChange={(event) =>
                               setDetails((current) => ({
@@ -444,9 +536,11 @@ export default function DocumentsPage() {
                         ) : (
                           <input
                             id={fieldId}
+                            disabled={isDisabled}
+                            min={field.min}
                             type={field.type || 'text'}
                             step={field.step}
-                            required={Boolean(field.required)}
+                            required={isRequiredField}
                             value={details[field.key] ?? ''}
                             onChange={(event) =>
                               setDetails((current) => ({
@@ -468,7 +562,7 @@ export default function DocumentsPage() {
             )}
 
             <label className="form-field" htmlFor="doc-name">
-              <span>Document Name *</span>
+              <span>Document Name <b>*</b></span>
               <input
                 id="doc-name"
                 required
@@ -489,7 +583,7 @@ export default function DocumentsPage() {
             </label>
 
             <label className="form-field" htmlFor="doc-file">
-              <span>Document File (PDF, JPG, PNG · max 10 MB) *</span>
+              <span>Document File (PDF, JPG, PNG · max 10 MB) <b>*</b></span>
               <input
                 id="doc-file"
                 accept=".pdf,.jpg,.jpeg,.png"

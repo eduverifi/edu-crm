@@ -3,7 +3,6 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { ErrorState, LoadingState } from '../components/Feedback'
-import { useAuth } from '../context/useAuth'
 import {
   createApplication,
   getApplication,
@@ -50,9 +49,7 @@ function isCourseClosed(course) {
 export default function ApplicationFormPage() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
-  const { role, profile } = useAuth()
   const isEdit = Boolean(id)
-  const isStudent = role === 'STUDENT'
   const navigate = useNavigate()
 
   const preselectedUniversity = searchParams.get('university') || ''
@@ -78,7 +75,7 @@ export default function ApplicationFormPage() {
       setLoadError('')
       try {
         const [studentList, uniList, existing] = await Promise.all([
-          isStudent ? Promise.resolve([]) : getStudents(),
+          getStudents(),
           getCatalogUniversities(),
           isEdit ? getApplication(id) : Promise.resolve(null),
         ])
@@ -105,11 +102,9 @@ export default function ApplicationFormPage() {
         } else {
           setValues((current) => ({
             ...current,
-            student: isStudent && profile?.id ? String(profile.id) : current.student,
             university: preselectedUniversity,
             course: preselectedCourse,
             intake: preselectedIntake || current.intake,
-            submission_method: isStudent ? 'PORTAL' : current.submission_method,
           }))
           if (preselectedUniversity) {
             const courseList = await getCatalogCourses(preselectedUniversity)
@@ -126,7 +121,7 @@ export default function ApplicationFormPage() {
     return () => {
       active = false
     }
-  }, [id, isEdit, isStudent, profile?.id, preselectedUniversity, preselectedCourse, preselectedIntake])
+  }, [id, isEdit, preselectedUniversity, preselectedCourse, preselectedIntake])
 
   async function handleUniversityChange(event) {
     const nextUniversity = event.target.value
@@ -148,7 +143,7 @@ export default function ApplicationFormPage() {
   }
 
   function validateStep() {
-    if (!isStudent && !values.student) {
+    if (!values.student) {
       setError('Please select a student.')
       return false
     }
@@ -192,16 +187,11 @@ export default function ApplicationFormPage() {
     }
     if (!isEdit) {
       payload.application_status = 'draft'
-      if (isStudent) {
-        payload.submission_method = 'PORTAL'
-      }
-    } else if (isStudent) {
-      payload.submission_method = 'PORTAL'
     } else {
       payload.submission_method = values.submission_method
       payload.external_reference = values.external_reference
     }
-    if (!isStudent && values.student) {
+    if (values.student) {
       payload.student = Number(values.student)
     }
     try {
@@ -233,9 +223,6 @@ export default function ApplicationFormPage() {
   if (loading) return <LoadingState label="Loading application form…" />
   if (loadError) return <ErrorState message={loadError} />
 
-  const studentFullName = profile
-    ? [profile.first_name, profile.last_name].filter(Boolean).join(' ')
-    : 'Your student profile'
   const selectedStudent = students.find((s) => String(s.id) === String(values.student))
   const selectedUniversity = universities.find((u) => String(u.id) === String(values.university))
   const selectedCourse = courses.find((c) => String(c.course_id) === String(values.course))
@@ -261,7 +248,7 @@ export default function ApplicationFormPage() {
 
       <div className="step-progress"><span style={{ width: reviewing ? '100%' : '50%' }} /></div>
 
-      <form className="panel student-form" onSubmit={submit}>
+      <form className="panel student-form" noValidate onSubmit={submit}>
         <div className="form-section-heading">
           <span className="step-number">{reviewing ? '02' : '01'}</span>
           <div>
@@ -297,34 +284,27 @@ export default function ApplicationFormPage() {
 
         {!reviewing ? (
           <div className="form-grid">
-            {isStudent ? (
-              <label className="form-field" htmlFor="student-readonly">
-                <span>Applicant</span>
-                <input id="student-readonly" disabled value={studentFullName} />
-              </label>
-            ) : (
-              <label className="form-field" htmlFor="student">
-                <span>Student *</span>
-                <select
-                  id="student"
-                  name="student"
-                  disabled={isLockedAfterSubmit}
-                  onChange={change}
-                  required
-                  value={values.student}
-                >
-                  <option value="">Choose student</option>
-                  {students.map((student) => (
-                    <option key={student.id} value={student.id}>
-                      {[student.first_name, student.last_name].filter(Boolean).join(' ')} (#{student.id})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label className="form-field" htmlFor="student">
+              <span>Student <b>*</b></span>
+              <select
+                id="student"
+                name="student"
+                disabled={isLockedAfterSubmit}
+                onChange={change}
+                required
+                value={values.student}
+              >
+                <option value="">Choose student</option>
+                {students.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {[student.first_name, student.last_name].filter(Boolean).join(' ')} (#{student.id})
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <label className="form-field" htmlFor="university">
-              <span>University *</span>
+              <span>University <b>*</b></span>
               <select
                 id="university"
                 name="university"
@@ -343,7 +323,7 @@ export default function ApplicationFormPage() {
             </label>
 
             <label className="form-field" htmlFor="course">
-              <span>Course *</span>
+              <span>Course <b>*</b></span>
               <select
                 id="course"
                 name="course"
@@ -374,7 +354,7 @@ export default function ApplicationFormPage() {
             </label>
 
             <label className="form-field" htmlFor="intake">
-              <span>Intake *</span>
+              <span>Intake <b>*</b></span>
               <input
                 id="intake"
                 list="intake-suggestions"
@@ -433,7 +413,7 @@ export default function ApplicationFormPage() {
               />
             </label>
 
-            {isEdit && !isStudent && (
+            {isEdit && (
               <>
                 <label className="form-field" htmlFor="submission_method">
                   <span>Submission method</span>
@@ -465,13 +445,6 @@ export default function ApplicationFormPage() {
               </>
             )}
 
-            {isStudent && (
-              <label className="form-field" htmlFor="submission_method_readonly">
-                <span>Submission method</span>
-                <input id="submission_method_readonly" disabled readOnly value="PORTAL" />
-              </label>
-            )}
-
             <label className="form-field field-wide" htmlFor="notes">
               <span>Notes</span>
               <textarea id="notes" name="notes" onChange={change} rows="3" value={values.notes} />
@@ -482,11 +455,9 @@ export default function ApplicationFormPage() {
             {[
               [
                 'Applicant',
-                isStudent
-                  ? studentFullName
-                  : selectedStudent
-                    ? `${[selectedStudent.first_name, selectedStudent.last_name].filter(Boolean).join(' ')} (#${selectedStudent.id})`
-                    : values.student,
+                selectedStudent
+                  ? `${[selectedStudent.first_name, selectedStudent.last_name].filter(Boolean).join(' ')} (#${selectedStudent.id})`
+                  : values.student,
               ],
               ['Application ID', isEdit && values.application_number ? values.application_number : 'Auto-generated on save'],
               ['University', selectedUniversity?.name || values.university],
@@ -495,10 +466,8 @@ export default function ApplicationFormPage() {
               ['Course deadline', selectedCourse ? `${selectedCourse.application_start_date} → ${selectedCourse.application_end_date}` : '—'],
               ['Intake', values.intake],
               ['Status', statusLabels[values.application_status] || values.application_status],
-              ...(isStudent
-                ? [['Submission method', 'PORTAL']]
-                : isEdit
-                  ? [
+              ...(isEdit
+                ? [
                       ['Submission method', values.submission_method || '—'],
                       ['External reference', values.external_reference || '—'],
                     ]

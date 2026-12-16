@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -139,6 +141,21 @@ class StudentViewSet(viewsets.ModelViewSet):
         if not email and not doc_number:
             return Response(
                 {"detail": "Enter an email address or identity document number."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                return Response(
+                    {"email_address": ["Enter a valid email address."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        if doc_number and doc_type == "PASSPORT" and not issuing_country:
+            return Response(
+                {"issuing_country": ["Issuing country is required for a passport."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

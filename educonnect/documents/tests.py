@@ -561,3 +561,83 @@ class DocumentAPITests(TestCase):
                     document_number="N5555555",
                     is_primary_identity_document=True,
                 )
+
+    def test_upload_with_details_enforces_conditional_and_format_validations(self):
+        # Passport requires issuing_country
+        missing_country = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "IDENTITY",
+                "document_name": "Passport",
+                "document_file": self.create_pdf_file("p1.pdf"),
+                "details": json.dumps({"document_type": "PASSPORT", "document_number": "P0001"}),
+            },
+            format="multipart",
+        )
+        self.assertEqual(missing_country.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("issuing_country", missing_country.data)
+
+        # Negative English score rejected
+        bad_score = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "ENGLISH_TEST",
+                "document_name": "IELTS",
+                "document_file": self.create_pdf_file("e1.pdf"),
+                "details": json.dumps({"english_test_type": "IELTS", "overall_score": "-1"}),
+            },
+            format="multipart",
+        )
+        self.assertEqual(bad_score.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("overall_score", bad_score.data)
+
+        # Secondary education requires school_name & qualification_name
+        bad_edu = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "SECONDARY_EDUCATION",
+                "document_name": "High School",
+                "document_file": self.create_pdf_file("ed1.pdf"),
+                "details": json.dumps({"country_of_study": "India"}),
+            },
+            format="multipart",
+        )
+        self.assertEqual(bad_edu.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("school_name", bad_edu.data)
+
+        # Work experience rejects end_date < start_date and clears end_date when currently_employed
+        bad_work = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "WORK_EXPERIENCE",
+                "document_name": "Work Letter",
+                "document_file": self.create_pdf_file("w1.pdf"),
+                "details": json.dumps({
+                    "employer_company_name": "Acme",
+                    "job_title": "Engineer",
+                    "start_date": "2024-05-01",
+                    "end_date": "2023-01-01",
+                }),
+            },
+            format="multipart",
+        )
+        self.assertEqual(bad_work.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("end_date", bad_work.data)
+
+        ok_current_work = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "WORK_EXPERIENCE",
+                "document_name": "Current Job",
+                "document_file": self.create_pdf_file("w2.pdf"),
+                "details": json.dumps({
+                    "employer_company_name": "Acme",
+                    "job_title": "Engineer",
+                    "start_date": "2024-05-01",
+                    "end_date": "2023-01-01",
+                    "currently_employed": True,
+                }),
+            },
+            format="multipart",
+        )
+        self.assertEqual(ok_current_work.status_code, status.HTTP_201_CREATED)

@@ -8,6 +8,8 @@ import { useAuth } from '../context/useAuth'
 import { signUp } from '../services/authService'
 import UnsupportedRolePage from './UnsupportedRolePage'
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export default function SignupPage() {
   const { loading, role, refresh } = useAuth()
   const navigate = useNavigate()
@@ -37,15 +39,49 @@ export default function SignupPage() {
 
   function updateField(event) {
     const { name, value } = event.target
-    setDetails((current) => ({ ...current, [name]: value }))
+    setDetails((current) => ({
+      ...current,
+      [name]: name === 'invite_code' ? value.toUpperCase() : value,
+    }))
+    setFieldErrors((current) => {
+      if (!current[name]) return current
+      const next = { ...current }
+      delete next[name]
+      return next
+    })
   }
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+    const validationErrors = {}
+    if (!details.first_name.trim()) {
+      validationErrors.first_name = ['First name is required.']
+    }
+    if (!EMAIL_REGEX.test(details.email.trim())) {
+      validationErrors.email = ['Enter a valid email address.']
+    }
+    if (details.password1.length < 8) {
+      validationErrors.password1 = ['Password must be at least 8 characters.']
+    }
+    if (!details.password2) {
+      validationErrors.password2 = ['Please confirm your password.']
+    } else if (details.password1 !== details.password2) {
+      validationErrors.password2 = ['Passwords do not match.']
+    }
+    if (Object.keys(validationErrors).length) {
+      setFieldErrors(validationErrors)
+      setError('Please correct the highlighted sign-up fields.')
+      return
+    }
     setFieldErrors({})
     setSubmitting(true)
     try {
-      const response = await signUp(details)
+      const response = await signUp({
+        ...details,
+        first_name: details.first_name.trim(),
+        last_name: details.last_name.trim(),
+        email: details.email.trim(),
+      })
       if (response.authenticated) {
         const identity = await refresh({ silent: true })
         navigate(getRoleHome(identity?.role || 'STUDENT'), { replace: true })
@@ -96,7 +132,7 @@ export default function SignupPage() {
 
             {error && <div className="auth-alert" role="alert">{error}</div>}
 
-            <form className="auth-form" onSubmit={handleSubmit}>
+            <form className="auth-form" noValidate onSubmit={handleSubmit}>
               <div className="auth-name-fields">
                 <label className="form-field" htmlFor="signup-first-name">
                   <span>First name <b>*</b></span>

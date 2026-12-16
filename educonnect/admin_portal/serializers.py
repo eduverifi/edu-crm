@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from educonnect.agencies.models import Agency, AgencyMember
 from educonnect.universities.models import University
+from educonnect.universities.validators import validate_phone_format
 from educonnect.users.models import User
 
 
@@ -69,6 +70,16 @@ class AdminUniversitySerializer(serializers.ModelSerializer):
         if not cleaned:
             raise serializers.ValidationError("University name is required.")
         return cleaned
+
+    def validate_phone_number(self, value):
+        validate_phone_format(value)
+        return (value or "").strip()
+
+    def validate_country(self, value):
+        return (value or "").strip()
+
+    def validate_city(self, value):
+        return (value or "").strip()
 
     def validate_user_email(self, value):
         normalized = User.objects.normalize_email(value.strip())
@@ -225,9 +236,26 @@ class AdminAgentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(error.messages)
         return value
 
+    def validate_agency_name(self, value):
+        cleaned = (value or "").strip()
+        if value is not None and not cleaned:
+            raise serializers.ValidationError("Agency name cannot be blank.")
+        return cleaned
+
+    def validate_country(self, value):
+        return (value or "").strip()
+
+    def validate_city(self, value):
+        return (value or "").strip()
+
     def validate(self, attrs):
-        if self.instance is None and not str(attrs.get("name") or "").strip():
-            raise serializers.ValidationError({"name": "Agent full name is required."})
+        if self.instance is None:
+            if not str(attrs.get("name") or "").strip():
+                raise serializers.ValidationError({"name": "Agent full name is required."})
+            if not str(attrs.get("email") or "").strip():
+                raise serializers.ValidationError({"email": "Owner login email is required."})
+            if not attrs.get("password"):
+                raise serializers.ValidationError({"password": "Password is required."})
         return attrs
 
     @transaction.atomic

@@ -68,6 +68,12 @@ class AgencyMemberSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    def validate_user_name(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Full name is required.")
+        return cleaned
+
     def validate_user_email(self, value):
         normalized = User.objects.normalize_email(value.strip())
         if User.objects.filter(email__iexact=normalized).exists():

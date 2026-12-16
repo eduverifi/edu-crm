@@ -536,6 +536,10 @@
   color: #35473c;
 }
 
+.admin-field b {
+  color: #c0525c;
+}
+
 .admin-form-actions {
   grid-column: 1 / -1;
   display: flex;

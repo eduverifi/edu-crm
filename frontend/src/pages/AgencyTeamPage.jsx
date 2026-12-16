@@ -46,11 +46,25 @@ export default function AgencyTeamPage() {
     event.preventDefault()
     setError('')
     setNotice('')
+    const cleanName = formState.user_name.trim()
+    const cleanEmail = formState.user_email.trim()
+    if (!cleanName) {
+      setError('Full name is required.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Enter a valid work email address.')
+      return
+    }
+    if (formState.user_password.length < 8) {
+      setError('Initial password must be at least 8 characters.')
+      return
+    }
     setCreating(true)
     try {
       await agencyService.createAgencyMember({
-        user_name: formState.user_name.trim(),
-        user_email: formState.user_email.trim(),
+        user_name: cleanName,
+        user_email: cleanEmail,
         user_password: formState.user_password,
       })
       setFormState({ user_name: '', user_email: '', user_password: '' })
@@ -113,13 +127,13 @@ export default function AgencyTeamPage() {
       {error && <div className="inline-error" role="alert">{error}</div>}
       {notice && <div className="feedback-card" role="status"><span>{notice}</span></div>}
 
-      <form className="panel student-form" onSubmit={handleCreateMember}>
+      <form className="panel student-form" noValidate onSubmit={handleCreateMember}>
         <div className="panel-heading">
           <h2>Add Agent Under Agency</h2>
         </div>
         <div className="form-grid">
           <label className="form-field" htmlFor="member-name">
-            <span>Full Name *</span>
+            <span>Full Name <b>*</b></span>
             <input
               id="member-name"
               type="text"
@@ -130,7 +144,7 @@ export default function AgencyTeamPage() {
             />
           </label>
           <label className="form-field" htmlFor="member-email">
-            <span>Work Email *</span>
+            <span>Work Email <b>*</b></span>
             <input
               id="member-email"
               type="email"
@@ -141,7 +155,7 @@ export default function AgencyTeamPage() {
             />
           </label>
           <label className="form-field" htmlFor="member-password">
-            <span>Initial Password *</span>
+            <span>Initial Password <b>*</b></span>
             <input
               id="member-password"
               type="password"

@@ -21,6 +21,8 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { countryOptions } from '../constants/countries'
+
 const INSTITUTION_TYPES = [
   'Public University',
   'Private University',
@@ -910,14 +912,20 @@ export default function UniversityProfileSection({
             <div className="form-grid">
               <label className="form-field" htmlFor="uni-country">
                 <span>Country</span>
-                <input
+                <select
                   id="uni-country"
-                  type="text"
                   disabled={saving}
                   aria-invalid={Boolean(fieldErrors.country)}
                   value={fields.country}
                   onChange={(e) => updateField('country', e.target.value)}
-                />
+                >
+                  {(fields.country && !countryOptions.some(([optionValue]) => optionValue === fields.country)
+                    ? [...countryOptions, [fields.country, fields.country]]
+                    : countryOptions
+                  ).map(([optValue, optLabel]) => (
+                    <option key={optValue} value={optValue}>{optLabel}</option>
+                  ))}
+                </select>
                 {fieldErrors.country && (
                   <small className="course-field-error">{fieldErrors.country}</small>
                 )}

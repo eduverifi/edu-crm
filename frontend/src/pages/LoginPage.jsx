@@ -8,6 +8,8 @@ import { useAuth } from '../context/useAuth'
 import { signIn } from '../services/authService'
 import UnsupportedRolePage from './UnsupportedRolePage'
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export default function LoginPage() {
   const { loading, error: sessionError, role, refresh } = useAuth()
   const navigate = useNavigate()
@@ -33,10 +35,22 @@ export default function LoginPage() {
    async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+    const validationErrors = {}
+    if (!EMAIL_REGEX.test(email.trim())) {
+      validationErrors.login = ['Enter a valid email address.']
+    }
+    if (!password) {
+      validationErrors.password = ['Password is required.']
+    }
+    if (Object.keys(validationErrors).length) {
+      setFieldErrors(validationErrors)
+      setError('Please enter your email address and password.')
+      return
+    }
     setFieldErrors({})
     setSubmitting(true)
     try {
-      const result = await signIn({ email, password })
+      const result = await signIn({ email: email.trim(), password })
       const identity = await refresh({ silent: true })
       const targetRole = identity?.role || result?.user?.role
       if (targetRole && targetRole !== 'UNSUPPORTED') {
@@ -73,7 +87,7 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form className="auth-form" onSubmit={handleSubmit}>
+        <form className="auth-form" noValidate onSubmit={handleSubmit}>
           <label className="form-field" htmlFor="login-email">
             <span>Email address <b>*</b></span>
             <input

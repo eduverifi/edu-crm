@@ -153,6 +153,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   const [showDeptForm, setShowDeptForm] = useState(false)
   const [editingDeptId, setEditingDeptId] = useState(null)
   const [deptForm, setDeptForm] = useState(emptyDeptForm)
+  const [deptFieldErrors, setDeptFieldErrors] = useState({})
   const [savingDept, setSavingDept] = useState(false)
   const [deptSearch, setDeptSearch] = useState('')
   const [deptStatusFilter, setDeptStatusFilter] = useState('ALL')
@@ -258,6 +259,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   function startAddDepartment() {
     setEditingDeptId(null)
     setDeptForm(emptyDeptForm)
+    setDeptFieldErrors({})
     setShowDeptForm(true)
     setActionError('')
   }
@@ -269,25 +271,49 @@ export default function UniversityPortalPage({ section = 'overview' }) {
       code: department.code || '',
       description: department.description || '',
     })
+    setDeptFieldErrors({})
     setShowDeptForm(true)
     setActionError('')
   }
 
   async function handleSaveDepartment(event) {
     event.preventDefault()
-    setSavingDept(true)
     setActionError('')
+    const validationErrors = {}
+    const cleanName = deptForm.name.trim()
+    const cleanCode = deptForm.code.trim()
+    if (!cleanName) {
+      validationErrors.name = 'Department name is required.'
+    }
+    if (!cleanCode) {
+      validationErrors.code = 'Department code is required.'
+    }
+    if (Object.keys(validationErrors).length) {
+      setDeptFieldErrors(validationErrors)
+      setActionError('Please fill in all required department fields.')
+      return
+    }
+    setDeptFieldErrors({})
+    setSavingDept(true)
+    const payload = {
+      name: cleanName,
+      code: cleanCode,
+      description: deptForm.description.trim(),
+    }
     try {
       if (editingDeptId) {
-        await updateDepartment(editingDeptId, deptForm)
+        await updateDepartment(editingDeptId, payload)
       } else {
-        await createDepartment(deptForm)
+        await createDepartment(payload)
       }
       setDeptForm(emptyDeptForm)
+      setDeptFieldErrors({})
       setEditingDeptId(null)
       setShowDeptForm(false)
       await loadAll({ silent: true })
     } catch (requestError) {
+      const apiErrors = extractApiFieldErrors(requestError.payload)
+      if (Object.keys(apiErrors).length) setDeptFieldErrors(apiErrors)
       setActionError(requestError.message)
     } finally {
       setSavingDept(false)
@@ -614,30 +640,44 @@ export default function UniversityPortalPage({ section = 'overview' }) {
           </section>
 
           {showDeptForm && (
-            <form className="panel student-form form-container" onSubmit={handleSaveDepartment}>
+            <form className="panel student-form form-container" noValidate onSubmit={handleSaveDepartment}>
               <div className="panel-heading">
                 <h2>{editingDeptId ? 'Edit Department' : 'New Department'}</h2>
               </div>
               <div className="form-grid">
                 <label className="form-field" htmlFor="dept-name">
-                  <span>Department Name *</span>
+                  <span>Department Name <b>*</b></span>
                   <input
                     id="dept-name"
                     required
+                    aria-invalid={Boolean(deptFieldErrors.name)}
                     placeholder="e.g. Computer Science"
                     value={deptForm.name}
-                    onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
+                    onChange={(e) => {
+                      setDeptForm({ ...deptForm, name: e.target.value })
+                      setDeptFieldErrors((prev) => ({ ...prev, name: '' }))
+                    }}
                   />
+                  {deptFieldErrors.name && (
+                    <span className="course-field-error">{deptFieldErrors.name}</span>
+                  )}
                 </label>
                 <label className="form-field" htmlFor="dept-code">
-                  <span>Department Code *</span>
+                  <span>Department Code <b>*</b></span>
                   <input
                     id="dept-code"
                     required
+                    aria-invalid={Boolean(deptFieldErrors.code)}
                     placeholder="e.g. CSE"
                     value={deptForm.code}
-                    onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })}
+                    onChange={(e) => {
+                      setDeptForm({ ...deptForm, code: e.target.value })
+                      setDeptFieldErrors((prev) => ({ ...prev, code: '' }))
+                    }}
                   />
+                  {deptFieldErrors.code && (
+                    <span className="course-field-error">{deptFieldErrors.code}</span>
+                  )}
                 </label>
                 <label className="form-field field-wide" htmlFor="dept-desc">
                   <span>Description</span>

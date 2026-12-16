@@ -325,7 +325,8 @@ def test_admin_can_create_university_through_api():
     assert response.status_code == status.HTTP_201_CREATED
     university = University.objects.get(pk=response.data["id"])
     assert university.name == "New University"
-    assert university.status == University.Status.PENDING
+    assert university.status == University.Status.ACTIVE
+    assert university.user.is_active is True
     assert university.user.role == User.Role.UNIVERSITY
 
 
@@ -352,8 +353,8 @@ def test_existing_university_login_dashboard_and_profile_pages_still_work():
     user, _ = create_university("first@example.com", "First")
     client = Client()
 
-    assert client.get("/university/login/").status_code == status.HTTP_200_OK
+    assert client.get("/legacy/university/login/").status_code == status.HTTP_200_OK
 
     client.force_login(user)
-    assert client.get("/university/dashboard/").status_code == status.HTTP_200_OK
-    assert client.get("/university/profile/").status_code == status.HTTP_200_OK
+    assert client.get("/legacy/university/dashboard/").status_code == status.HTTP_200_OK
+    assert client.get("/legacy/university/profile/").status_code == status.HTTP_200_OK

@@ -128,6 +128,15 @@ class CourseSerializer(serializers.ModelSerializer):
             "department",
             self.instance.department if self.instance else None,
         )
+        if (
+            department is not None
+            and department.status != Department.Status.ACTIVE
+            and (not self.instance or self.instance.department_id != department.id)
+        ):
+            raise serializers.ValidationError({
+                "department_id": "Courses can only be assigned to an active department.",
+            })
+
         course_code = attrs.get(
             "course_code",
             self.instance.course_code if self.instance else "",

@@ -132,6 +132,13 @@ class Document(models.Model):
         blank=True,
         related_name="verified_documents",
     )
+    verified_by_agency = models.ForeignKey(
+        "agencies.Agency",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verified_documents",
+    )
     verification_date = models.DateTimeField(null=True, blank=True)
     review_comments = models.TextField(blank=True)
 

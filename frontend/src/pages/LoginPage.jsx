@@ -16,6 +16,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
+   
 
   useEffect(() => {
     if (role && role !== 'UNSUPPORTED') {
@@ -27,15 +28,20 @@ export default function LoginPage() {
   if (role === 'UNSUPPORTED') return <UnsupportedRolePage />
   if (role) return <LoadingState label="Opening your workspace…" />
 
-  async function handleSubmit(event) {
+
+
+   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
     setFieldErrors({})
     setSubmitting(true)
     try {
       const result = await signIn({ email, password })
-      await refresh()
-      navigate(getRoleHome(result?.user?.role), { replace: true })
+      const identity = await refresh({ silent: true })
+      const targetRole = identity?.role || result?.user?.role
+      if (targetRole && targetRole !== 'UNSUPPORTED') {
+        navigate(getRoleHome(targetRole), { replace: true })
+      }
     } catch (requestError) {
       setError(requestError.message)
       setFieldErrors(requestError.payload?.errors || {})

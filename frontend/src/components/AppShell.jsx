@@ -6,7 +6,6 @@ import {
   Layers,
   LayoutDashboard,
   Menu,
-  Plus,
   Users,
   X,
 } from 'lucide-react'
@@ -18,6 +17,7 @@ import { signOut } from '../services/authService'
 const pageTitles = {
   '/dashboard': 'Overview',
   '/students': 'Students',
+  '/agency/team': 'Agents',
   '/profile': 'My profile',
   '/applications': 'Applications',
   '/applications/new': 'New application',
@@ -45,12 +45,12 @@ export default function AppShell() {
   ).slice(0, 1).toUpperCase()
   const title =
     pageTitles[location.pathname] ||
-    (location.pathname === '/students/new'
-      ? 'Add new student'
-      : location.pathname.startsWith('/applications/') && location.pathname.endsWith('/edit')
-        ? 'Edit application'
-        : location.pathname.endsWith('/edit')
-          ? 'Edit student'
+    (location.pathname === '/profile/edit'
+      ? 'Edit my profile'
+      : location.pathname.startsWith('/applications/') && location.pathname.endsWith('/review')
+        ? 'Review application'
+        : location.pathname.startsWith('/applications/') && location.pathname.endsWith('/edit')
+          ? 'Edit application'
           : location.pathname.startsWith('/students/')
             ? 'Student profile'
             : location.pathname.startsWith('/applications/')
@@ -61,10 +61,12 @@ export default function AppShell() {
     role === 'AGENT'
       ? [
           { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-          { to: '/students', label: 'Students', icon: Users },
-          { to: '/students/new', label: 'Add new student', icon: Plus },
+          { to: '/students', label: 'My students', icon: Users },
+          { to: '/documents', label: 'Documents', icon: BookOpen },
           { to: '/applications', label: 'Applications', icon: Activity },
-          { to: '/documents', label: 'Documents', icon: Users },
+          ...(user?.agency_role === 'OWNER'
+            ? [{ to: '/agency/team', label: 'Agents', icon: Users }]
+            : []),
         ]
       : role === 'UNIVERSITY'
         ? [
@@ -86,7 +88,7 @@ export default function AppShell() {
     setSigningOut(true)
     try {
       await signOut()
-      await refresh()
+      await refresh({ silent: true })
       navigate('/login', { replace: true })
     } catch (error) {
       setLogoutError(error.message)

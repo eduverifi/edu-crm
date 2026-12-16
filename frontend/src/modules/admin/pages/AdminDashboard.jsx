@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '../../../context/useAuth'
 import {
-  createAdminAgent,
+  createAdminAgency,
   createAdminUniversity,
-  getAdminAgents,
+  getAdminAgencies,
   getAdminSummary,
   getAdminUniversities,
   resetUniversityPassword,
-  setAgentActive,
+  setAgencyActive,
   setUniversityStatus,
 } from '../../../services/adminService'
 import AdminSidebar from '../components/AdminSidebar'
@@ -19,17 +19,18 @@ const emptyUniversityForm = {
   user_name: '',
   user_email: '',
   user_password: '',
-  official_email: '',
-  phone_number: '',
   country: '',
   city: '',
   status: 'ACTIVE',
 }
 
 const emptyAgentForm = {
+  agency_name: '',
   name: '',
   email: '',
   password: '',
+  country: '',
+  city: '',
 }
 
 export default function AdminDashboard({ section = 'overview' }) {
@@ -39,6 +40,9 @@ export default function AdminDashboard({ section = 'overview' }) {
   const [agents, setAgents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [uniFormError, setUniFormError] = useState('')
+  const [agentFormError, setAgentFormError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
 
   const [showUniForm, setShowUniForm] = useState(false)
   const [uniForm, setUniForm] = useState(emptyUniversityForm)
@@ -50,6 +54,15 @@ export default function AdminDashboard({ section = 'overview' }) {
 
   const [resetUniId, setResetUniId] = useState(null)
   const [resetPasswordValue, setResetPasswordValue] = useState('')
+  const [suspendUniId, setSuspendUniId] = useState(null)
+  const [suspendReason, setSuspendReason] = useState('')
+  const [deactivateAgentId, setDeactivateAgentId] = useState(null)
+  const [deactivateReason, setDeactivateReason] = useState('')
+  const [uniSearch, setUniSearch] = useState('')
+  const [uniStatusFilter, setUniStatusFilter] = useState('ALL')
+  const [agentSearch, setAgentSearch] = useState('')
+  const [agentStatusFilter, setAgentStatusFilter] = useState('ALL')
+  const [expandedAgencyId, setExpandedAgencyId] = useState(null)
   const [busyId, setBusyId] = useState(null)
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
@@ -59,7 +72,7 @@ export default function AdminDashboard({ section = 'overview' }) {
       const [summaryData, uniData, agentData] = await Promise.all([
         getAdminSummary(),
         getAdminUniversities(),
-        getAdminAgents(),
+        getAdminAgencies(),
       ])
       setSummary(summaryData)
       setUniversities(uniData)
@@ -71,40 +84,84 @@ export default function AdminDashboard({ section = 'overview' }) {
     }
   }, [])
 
-  useEffect(() => {
-    loadData()
-  }, [loadData])
+  const hasLoadedRef = useRef(false)
 
   useEffect(() => {
     setError('')
+    setUniFormError('')
+    setAgentFormError('')
+    setSuccessMessage('')
     setShowUniForm(false)
     setShowAgentForm(false)
     setResetUniId(null)
     setResetPasswordValue('')
-  }, [section])
+    setSuspendUniId(null)
+    setSuspendReason('')
+    setDeactivateAgentId(null)
+    setDeactivateReason('')
+
+    if (!hasLoadedRef.current) {
+      hasLoadedRef.current = true
+      loadData()
+    } else {
+      loadData({ silent: true })
+    }
+  }, [section, loadData])
 
   async function handleCreateUniversity(event) {
     event.preventDefault()
     setSavingUni(true)
-    setError('')
+    setUniFormError('')
+    setSuccessMessage('')
     try {
-      await createAdminUniversity(uniForm)
+      const created = await createAdminUniversity(uniForm)
       setUniForm(emptyUniversityForm)
       setShowUniForm(false)
+      setSuccessMessage(`University account "${created.name}" created.`)
       await loadData({ silent: true })
     } catch (requestError) {
-      setError(requestError.message)
+      setUniFormError(requestError.message)
     } finally {
       setSavingUni(false)
     }
   }
 
   async function handleToggleUniversityStatus(university) {
-    const nextStatus = university.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE'
+    if (university.status === 'ACTIVE') {
+      setResetUniId(null)
+      setResetPasswordValue('')
+      setSuspendUniId(university.id)
+      setSuspendReason('')
+      return
+    }
     setBusyId(`uni-${university.id}`)
     setError('')
+    setSuccessMessage('')
     try {
-      await setUniversityStatus(university.id, nextStatus)
+      await setUniversityStatus(university.id, 'ACTIVE')
+      setSuccessMessage(`"${university.name}" status updated to ACTIVE.`)
+      await loadData({ silent: true })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleConfirmSuspendUniversity(event, university) {
+    event.preventDefault()
+    if (suspendReason.trim().length < 5) {
+      setError('Please enter a reason (at least 5 characters) before suspending this university.')
+      return
+    }
+    setBusyId(`uni-${university.id}`)
+    setError('')
+    setSuccessMessage('')
+    try {
+      await setUniversityStatus(university.id, 'SUSPENDED', suspendReason.trim())
+      setSuspendUniId(null)
+      setSuspendReason('')
+      setSuccessMessage(`"${university.name}" suspended.`)
       await loadData({ silent: true })
     } catch (requestError) {
       setError(requestError.message)
@@ -118,10 +175,12 @@ export default function AdminDashboard({ section = 'overview' }) {
     if (!resetPasswordValue) return
     setBusyId(`pw-${universityId}`)
     setError('')
+    setSuccessMessage('')
     try {
       await resetUniversityPassword(universityId, resetPasswordValue)
       setResetUniId(null)
       setResetPasswordValue('')
+      setSuccessMessage('University password reset successfully.')
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -132,24 +191,33 @@ export default function AdminDashboard({ section = 'overview' }) {
   async function handleCreateAgent(event) {
     event.preventDefault()
     setSavingAgent(true)
-    setError('')
+    setAgentFormError('')
+    setSuccessMessage('')
     try {
-      await createAdminAgent(agentForm)
+      const created = await createAdminAgency(agentForm)
       setAgentForm(emptyAgentForm)
       setShowAgentForm(false)
+      setSuccessMessage(`Agency "${created.agency_title || created.name || created.email}" created.`)
       await loadData({ silent: true })
     } catch (requestError) {
-      setError(requestError.message)
+      setAgentFormError(requestError.message)
     } finally {
       setSavingAgent(false)
     }
   }
 
   async function handleToggleAgentActive(agent) {
+    if (agent.is_active) {
+      setDeactivateAgentId(agent.id)
+      setDeactivateReason('')
+      return
+    }
     setBusyId(`agent-${agent.id}`)
     setError('')
+    setSuccessMessage('')
     try {
-      await setAgentActive(agent.id, !agent.is_active)
+      await setAgencyActive(agent.id, true)
+      setSuccessMessage(`Agency "${agent.agency_title || agent.name || agent.email}" activated.`)
       await loadData({ silent: true })
     } catch (requestError) {
       setError(requestError.message)
@@ -157,6 +225,53 @@ export default function AdminDashboard({ section = 'overview' }) {
       setBusyId(null)
     }
   }
+
+  async function handleConfirmDeactivateAgent(event, agent) {
+    event.preventDefault()
+    if (deactivateReason.trim().length < 5) {
+      setError('Please enter a reason (at least 5 characters) before suspending this agency.')
+      return
+    }
+    setBusyId(`agent-${agent.id}`)
+    setError('')
+    setSuccessMessage('')
+    try {
+      await setAgencyActive(agent.id, false, deactivateReason.trim())
+      setDeactivateAgentId(null)
+      setDeactivateReason('')
+      setSuccessMessage(`Agency "${agent.agency_title || agent.name || agent.email}" suspended.`)
+      await loadData({ silent: true })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const filteredUniversities = universities.filter((uni) => {
+    const matchesStatus = uniStatusFilter === 'ALL' || uni.status === uniStatusFilter
+    const needle = uniSearch.trim().toLowerCase()
+    const matchesSearch =
+      !needle ||
+      [uni.name, uni.login_name, uni.login_email, uni.official_email, uni.city, uni.country]
+        .filter(Boolean)
+        .some((field) => field.toLowerCase().includes(needle))
+    return matchesStatus && matchesSearch
+  })
+
+  const filteredAgents = agents.filter((agent) => {
+    const matchesStatus =
+      agentStatusFilter === 'ALL' ||
+      (agentStatusFilter === 'ACTIVE' && agent.is_active) ||
+      (agentStatusFilter === 'INACTIVE' && !agent.is_active)
+    const needle = agentSearch.trim().toLowerCase()
+    const matchesSearch =
+      !needle ||
+      [agent.agency_title, agent.name, agent.email, agent.agency_country, agent.agency_city]
+        .filter(Boolean)
+        .some((field) => field.toLowerCase().includes(needle))
+    return matchesStatus && matchesSearch
+  })
 
   const statCards = [
     {
@@ -174,10 +289,10 @@ export default function AdminDashboard({ section = 'overview' }) {
       color: 'red',
     },
     {
-      title: 'Registered Agents',
-      value: summary?.total_agents ?? 0,
-      description: 'Active & inactive agent accounts',
-      icon: '👤',
+      title: 'Registered Agencies',
+      value: summary?.total_agencies ?? summary?.total_agents ?? 0,
+      description: `${summary?.active_agencies ?? 0} active · ${summary?.suspended_agencies ?? 0} suspended`,
+      icon: '🏢',
       color: 'blue',
     },
     {
@@ -192,8 +307,8 @@ export default function AdminDashboard({ section = 'overview' }) {
   const pageTitle =
     section === 'universities'
       ? 'Universities'
-      : section === 'agents'
-        ? 'Agents'
+      : section === 'agencies' || section === 'agents'
+        ? 'Agencies'
         : 'Dashboard'
 
   return (
@@ -208,7 +323,9 @@ export default function AdminDashboard({ section = 'overview' }) {
           </div>
 
           <div className="topbar-profile">
-            <div className="admin-avatar">A</div>
+            <div className="admin-avatar">
+              {(user?.name || user?.email || 'A').slice(0, 1).toUpperCase()}
+            </div>
             <div>
               <strong>{user?.name || 'Admin'}</strong>
               <span>{user?.email || 'Administrator'}</span>
@@ -218,8 +335,14 @@ export default function AdminDashboard({ section = 'overview' }) {
 
         <div className="admin-content">
           {error && (
-            <div className="auth-alert" role="alert" style={{ marginBottom: '18px' }}>
+            <div className="admin-alert" role="alert">
               {error}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="admin-success" role="status">
+              {successMessage}
             </div>
           )}
 
@@ -232,7 +355,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                   <section className="admin-welcome">
                     <div>
                       <h2>Welcome, {user?.name || 'Admin'}!</h2>
-                      <p>Overview of EDUCONNECT universities, agents, students and applications.</p>
+                      <p>Overview of EDUCONNECT universities, agencies, students and applications.</p>
                     </div>
                   </section>
 
@@ -252,7 +375,7 @@ export default function AdminDashboard({ section = 'overview' }) {
               )}
 
               {(section === 'overview' || section === 'universities') && (
-                <section className="university-table-section" style={{ marginBottom: '28px' }}>
+                <section className="university-table-section">
                   <div className="table-heading">
                     <div>
                       <h2>University Accounts</h2>
@@ -261,101 +384,123 @@ export default function AdminDashboard({ section = 'overview' }) {
                     <button
                       type="button"
                       className="primary-button"
-                      onClick={() => setShowUniForm((open) => !open)}
+                      onClick={() => {
+                        setShowUniForm((open) => !open)
+                        setUniFormError('')
+                      }}
                     >
                       {showUniForm ? 'Close Form' : '+ Add University'}
                     </button>
                   </div>
 
                   {showUniForm && (
-                    <form
-                      onSubmit={handleCreateUniversity}
-                      style={{
-                        maxWidth: '900px',
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                        gap: '12px',
-                        marginBottom: '24px',
-                        padding: '20px',
-                        background: '#f7faf8',
-                        borderRadius: '10px',
-                        border: '1px solid #e2ebe5',
-                      }}
-                    >
-                      <input
-                        required
-                        placeholder="University Name *"
-                        value={uniForm.name}
-                        onChange={(e) => setUniForm({ ...uniForm, name: e.target.value })}
-                      />
-                      <input
-                        required
-                        placeholder="Contact / Admin Name *"
-                        value={uniForm.user_name}
-                        onChange={(e) => setUniForm({ ...uniForm, user_name: e.target.value })}
-                      />
-                      <input
-                        required
-                        type="email"
-                        placeholder="Login Email *"
-                        value={uniForm.user_email}
-                        onChange={(e) => setUniForm({ ...uniForm, user_email: e.target.value })}
-                      />
-                      <input
-                        required
-                        type="password"
-                        minLength={8}
-                        placeholder="Initial Password *"
-                        value={uniForm.user_password}
-                        onChange={(e) => setUniForm({ ...uniForm, user_password: e.target.value })}
-                      />
-                      <input
-                        type="email"
-                        placeholder="Official Email"
-                        value={uniForm.official_email}
-                        onChange={(e) => setUniForm({ ...uniForm, official_email: e.target.value })}
-                      />
-                      <input
-                        placeholder="Country"
-                        value={uniForm.country}
-                        onChange={(e) => setUniForm({ ...uniForm, country: e.target.value })}
-                      />
-                      <input
-                        placeholder="City"
-                        value={uniForm.city}
-                        onChange={(e) => setUniForm({ ...uniForm, city: e.target.value })}
-                      />
-                      <select
-                        value={uniForm.status}
-                        onChange={(e) => setUniForm({ ...uniForm, status: e.target.value })}
-                      >
-                        <option value="ACTIVE">Active</option>
-                        <option value="PENDING">Pending</option>
-                        <option value="SUSPENDED">Suspended</option>
-                      </select>
-                      {error && (
-                        <div
-                          role="alert"
-                          style={{
-                            gridColumn: '1 / -1',
-                            padding: '10px 12px',
-                            borderRadius: '6px',
-                            background: '#fce9e8',
-                            color: '#b44440',
-                            fontSize: '13px',
-                            fontWeight: 600,
-                          }}
+                    <form className="admin-form-card" onSubmit={handleCreateUniversity}>
+                      <label className="admin-field" htmlFor="uni-name">
+                        <span>University Name *</span>
+                        <input
+                          id="uni-name"
+                          required
+                          placeholder="e.g. Oxford Institute"
+                          value={uniForm.name}
+                          onChange={(e) => setUniForm({ ...uniForm, name: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="uni-user-name">
+                        <span>Contact / Admin Name *</span>
+                        <input
+                          id="uni-user-name"
+                          required
+                          placeholder="Primary contact name"
+                          value={uniForm.user_name}
+                          onChange={(e) => setUniForm({ ...uniForm, user_name: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="uni-user-email">
+                        <span>Login Email *</span>
+                        <input
+                          id="uni-user-email"
+                          required
+                          type="email"
+                          placeholder="admissions@university.edu"
+                          value={uniForm.user_email}
+                          onChange={(e) => setUniForm({ ...uniForm, user_email: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="uni-user-password">
+                        <span>Initial Password *</span>
+                        <input
+                          id="uni-user-password"
+                          required
+                          type="password"
+                          minLength={8}
+                          placeholder="Minimum 8 characters"
+                          value={uniForm.user_password}
+                          onChange={(e) => setUniForm({ ...uniForm, user_password: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="uni-country">
+                        <span>Country</span>
+                        <input
+                          id="uni-country"
+                          placeholder="Country"
+                          value={uniForm.country}
+                          onChange={(e) => setUniForm({ ...uniForm, country: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="uni-city">
+                        <span>City</span>
+                        <input
+                          id="uni-city"
+                          placeholder="City"
+                          value={uniForm.city}
+                          onChange={(e) => setUniForm({ ...uniForm, city: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="uni-status">
+                        <span>Account Status</span>
+                        <select
+                          id="uni-status"
+                          value={uniForm.status}
+                          onChange={(e) => setUniForm({ ...uniForm, status: e.target.value })}
                         >
-                          {error}
+                          <option value="ACTIVE">Active</option>
+                          <option value="PENDING">Pending</option>
+                          <option value="SUSPENDED">Suspended</option>
+                        </select>
+                      </label>
+
+                      {uniFormError && (
+                        <div className="admin-alert" role="alert">
+                          {uniFormError}
                         </div>
                       )}
-                      <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+
+                      <div className="admin-form-actions">
                         <button type="submit" className="primary-button" disabled={savingUni}>
                           {savingUni ? 'Creating…' : 'Create University'}
                         </button>
                       </div>
                     </form>
                   )}
+
+                  <div className="admin-toolbar">
+                    <input
+                      aria-label="Search universities"
+                      placeholder="Search universities by name, email, or location…"
+                      value={uniSearch}
+                      onChange={(e) => setUniSearch(e.target.value)}
+                    />
+                    <select
+                      aria-label="Filter universities by status"
+                      value={uniStatusFilter}
+                      onChange={(e) => setUniStatusFilter(e.target.value)}
+                    >
+                      <option value="ALL">All statuses</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="PENDING">Pending</option>
+                      <option value="SUSPENDED">Suspended</option>
+                    </select>
+                  </div>
 
                   <div className="table-responsive">
                     <table className="university-table">
@@ -369,79 +514,135 @@ export default function AdminDashboard({ section = 'overview' }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {universities.length ? (
-                          universities.map((university) => (
-                            <tr key={university.id}>
-                              <td className="university-name">{university.name}</td>
-                              <td>{university.login_email || university.official_email || '—'}</td>
-                              <td>{[university.city, university.country].filter(Boolean).join(', ') || '—'}</td>
-                              <td>
-                                <span className={`status-badge ${university.status.toLowerCase()}`}>
-                                  {university.status}
-                                </span>
-                              </td>
-                              <td>
-                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                  <button
-                                    type="button"
-                                    className="secondary-button"
-                                    disabled={busyId === `uni-${university.id}`}
-                                    onClick={() => handleToggleUniversityStatus(university)}
-                                  >
-                                    {university.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                                  </button>
-                                  {resetUniId === university.id ? (
-                                    <form
-                                      onSubmit={(e) => handleResetUniversityPassword(e, university.id)}
-                                      style={{ display: 'flex', gap: '6px', alignItems: 'center' }}
-                                    >
-                                      <input
-                                        type="password"
-                                        required
-                                        minLength={8}
-                                        placeholder="New password"
-                                        value={resetPasswordValue}
-                                        onChange={(e) => setResetPasswordValue(e.target.value)}
-                                        style={{ width: '150px', minHeight: '32px', fontSize: '12px' }}
-                                      />
-                                      <button
-                                        type="submit"
-                                        className="primary-button"
-                                        style={{ minHeight: '32px', padding: '0 10px' }}
-                                        disabled={busyId === `pw-${university.id}`}
+                        {filteredUniversities.length ? (
+                          filteredUniversities.map((university) => {
+                            const isToggling = busyId === `uni-${university.id}`
+                            const isResetting = busyId === `pw-${university.id}`
+                            return (
+                              <tr key={university.id}>
+                                <td className="university-name">{university.name}</td>
+                                <td>
+                                  <div>{university.login_email || university.official_email || '—'}</div>
+                                  {university.login_name && (
+                                    <small style={{ color: '#64748b' }}>{university.login_name}</small>
+                                  )}
+                                </td>
+                                <td>{[university.city, university.country].filter(Boolean).join(', ') || '—'}</td>
+                                <td>
+                                  <span className={`status-badge ${university.status.toLowerCase()}`}>
+                                    {university.status}
+                                  </span>
+                                  {university.status === 'SUSPENDED' && university.suspension_reason && (
+                                    <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '4px' }}>
+                                      Reason: {university.suspension_reason}
+                                    </div>
+                                  )}
+                                </td>
+                                <td>
+                                  <div className="admin-actions-row">
+                                    {suspendUniId === university.id ? (
+                                      <form
+                                        className="admin-reset-form"
+                                        onSubmit={(e) => handleConfirmSuspendUniversity(e, university)}
                                       >
-                                        Save
+                                        <input
+                                          aria-label={`Reason for suspending ${university.name}`}
+                                          required
+                                          minLength={5}
+                                          placeholder="Suspension reason (min 5 chars)"
+                                          value={suspendReason}
+                                          onChange={(e) => setSuspendReason(e.target.value)}
+                                        />
+                                        <button
+                                          type="submit"
+                                          className="primary-button"
+                                          disabled={isToggling}
+                                        >
+                                          {isToggling ? 'Suspending…' : 'Confirm'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="secondary-button"
+                                          onClick={() => {
+                                            setSuspendUniId(null)
+                                            setSuspendReason('')
+                                          }}
+                                        >
+                                          Cancel
+                                        </button>
+                                      </form>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="secondary-button"
+                                        disabled={isToggling}
+                                        onClick={() => handleToggleUniversityStatus(university)}
+                                      >
+                                        {isToggling
+                                          ? 'Updating…'
+                                          : university.status === 'ACTIVE'
+                                            ? 'Suspend'
+                                            : 'Activate'}
                                       </button>
+                                    )}
+                                    {resetUniId === university.id ? (
+                                      <form
+                                        className="admin-reset-form"
+                                        onSubmit={(e) => handleResetUniversityPassword(e, university.id)}
+                                      >
+                                        <input
+                                          aria-label={`New password for ${university.name}`}
+                                          type="password"
+                                          required
+                                          minLength={8}
+                                          placeholder="New password"
+                                          value={resetPasswordValue}
+                                          onChange={(e) => setResetPasswordValue(e.target.value)}
+                                        />
+                                        <button
+                                          type="submit"
+                                          className="primary-button"
+                                          disabled={isResetting}
+                                        >
+                                          {isResetting ? 'Saving…' : 'Save'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="secondary-button"
+                                          onClick={() => {
+                                            setResetUniId(null)
+                                            setResetPasswordValue('')
+                                          }}
+                                        >
+                                          Cancel
+                                        </button>
+                                      </form>
+                                    ) : (
                                       <button
                                         type="button"
                                         className="secondary-button"
                                         onClick={() => {
-                                          setResetUniId(null)
+                                          setSuspendUniId(null)
+                                          setSuspendReason('')
+                                          setResetUniId(university.id)
                                           setResetPasswordValue('')
                                         }}
                                       >
-                                        Cancel
+                                        Reset Password
                                       </button>
-                                    </form>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="secondary-button"
-                                      onClick={() => {
-                                        setResetUniId(university.id)
-                                        setResetPasswordValue('')
-                                      }}
-                                    >
-                                      Reset Password
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          ))
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })
                         ) : (
                           <tr>
-                            <td colSpan="5">No universities registered yet.</td>
+                            <td colSpan="5">
+                              {universities.length
+                                ? 'No universities match your search or filter.'
+                                : 'No universities registered yet.'}
+                            </td>
                           </tr>
                         )}
                       </tbody>
@@ -450,118 +651,264 @@ export default function AdminDashboard({ section = 'overview' }) {
                 </section>
               )}
 
-              {(section === 'overview' || section === 'agents') && (
+              {(section === 'overview' || section === 'agencies' || section === 'agents') && (
                 <section className="university-table-section">
                   <div className="table-heading">
                     <div>
-                      <h2>Agent Accounts</h2>
-                      <p>Create agent accounts and activate or deactivate their login access.</p>
+                      <h2>Agencies</h2>
+                      <p>Create agencies, activate or suspend access, and view agents under each agency.</p>
                     </div>
                     <button
                       type="button"
                       className="primary-button"
-                      onClick={() => setShowAgentForm((open) => !open)}
+                      onClick={() => {
+                        setShowAgentForm((open) => !open)
+                        setAgentFormError('')
+                      }}
                     >
-                      {showAgentForm ? 'Close Form' : '+ Add Agent'}
+                      {showAgentForm ? 'Close Form' : '+ Add Agency'}
                     </button>
                   </div>
 
                   {showAgentForm && (
-                    <form
-                      onSubmit={handleCreateAgent}
-                      style={{
-                        maxWidth: '900px',
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                        gap: '12px',
-                        marginBottom: '24px',
-                        padding: '20px',
-                        background: '#f7faf8',
-                        borderRadius: '10px',
-                        border: '1px solid #e2ebe5',
-                      }}
-                    >
-                      <input
-                        required
-                        placeholder="Agent Full Name *"
-                        value={agentForm.name}
-                        onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
-                      />
-                      <input
-                        required
-                        type="email"
-                        placeholder="Agent Email *"
-                        value={agentForm.email}
-                        onChange={(e) => setAgentForm({ ...agentForm, email: e.target.value })}
-                      />
-                      <input
-                        required
-                        type="password"
-                        minLength={8}
-                        placeholder="Initial Password *"
-                        value={agentForm.password}
-                        onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })}
-                      />
-                      {error && (
-                        <div
-                          role="alert"
-                          style={{
-                            gridColumn: '1 / -1',
-                            padding: '10px 12px',
-                            borderRadius: '6px',
-                            background: '#fce9e8',
-                            color: '#b44440',
-                            fontSize: '13px',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {error}
+                    <form className="admin-form-card" onSubmit={handleCreateAgent}>
+                      <label className="admin-field" htmlFor="agent-agency-name">
+                        <span>Agency Name *</span>
+                        <input
+                          id="agent-agency-name"
+                          required
+                          placeholder="e.g. Global Study Advisors"
+                          value={agentForm.agency_name}
+                          onChange={(e) => setAgentForm({ ...agentForm, agency_name: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="agent-name">
+                        <span>Agency Owner Name *</span>
+                        <input
+                          id="agent-name"
+                          required
+                          placeholder="Owner full name"
+                          value={agentForm.name}
+                          onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="agent-email">
+                        <span>Owner Login Email *</span>
+                        <input
+                          id="agent-email"
+                          required
+                          type="email"
+                          placeholder="owner@agency.com"
+                          value={agentForm.email}
+                          onChange={(e) => setAgentForm({ ...agentForm, email: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="agent-country">
+                        <span>Country</span>
+                        <input
+                          id="agent-country"
+                          placeholder="e.g. India"
+                          value={agentForm.country}
+                          onChange={(e) => setAgentForm({ ...agentForm, country: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="agent-city">
+                        <span>City</span>
+                        <input
+                          id="agent-city"
+                          placeholder="e.g. Kochi"
+                          value={agentForm.city}
+                          onChange={(e) => setAgentForm({ ...agentForm, city: e.target.value })}
+                        />
+                      </label>
+                      <label className="admin-field" htmlFor="agent-password">
+                        <span>Initial Password *</span>
+                        <input
+                          id="agent-password"
+                          required
+                          type="password"
+                          minLength={8}
+                          placeholder="Minimum 8 characters"
+                          value={agentForm.password}
+                          onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })}
+                        />
+                      </label>
+
+                      {agentFormError && (
+                        <div className="admin-alert" role="alert">
+                          {agentFormError}
                         </div>
                       )}
-                      <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
+
+                      <div className="admin-form-actions">
                         <button type="submit" className="primary-button" disabled={savingAgent}>
-                          {savingAgent ? 'Creating…' : 'Create Agent'}
+                          {savingAgent ? 'Creating…' : 'Create Agency'}
                         </button>
                       </div>
                     </form>
                   )}
 
+                  <div className="admin-toolbar">
+                    <input
+                      aria-label="Search agencies"
+                      placeholder="Search agencies by name, owner or email…"
+                      value={agentSearch}
+                      onChange={(e) => setAgentSearch(e.target.value)}
+                    />
+                    <select
+                      aria-label="Filter agencies by status"
+                      value={agentStatusFilter}
+                      onChange={(e) => setAgentStatusFilter(e.target.value)}
+                    >
+                      <option value="ALL">All statuses</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="INACTIVE">Suspended</option>
+                    </select>
+                  </div>
+
                   <div className="table-responsive">
                     <table className="university-table">
                       <thead>
                         <tr>
-                          <th>Name</th>
+                          <th>Agency</th>
+                          <th>Owner</th>
                           <th>Email</th>
+                          <th>Agents</th>
                           <th>Status</th>
                           <th>Action</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {agents.length ? (
-                          agents.map((agent) => (
-                            <tr key={agent.id}>
-                              <td className="university-name">{agent.name || '—'}</td>
-                              <td>{agent.email}</td>
-                              <td>
-                                <span className={`status-badge ${agent.is_active ? 'active' : 'suspended'}`}>
-                                  {agent.is_active ? 'ACTIVE' : 'INACTIVE'}
-                                </span>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="secondary-button"
-                                  disabled={busyId === `agent-${agent.id}`}
-                                  onClick={() => handleToggleAgentActive(agent)}
-                                >
-                                  {agent.is_active ? 'Deactivate' : 'Activate'}
-                                </button>
-                              </td>
-                            </tr>
-                          ))
+                        {filteredAgents.length ? (
+                          filteredAgents.map((agent) => {
+                            const isBusy = busyId === `agent-${agent.id}`
+                            const isSelf = user?.id != null && agent.id === user.id
+                            const isExpanded = expandedAgencyId === agent.id
+                            const memberList = Array.isArray(agent.agents) ? agent.agents : []
+                            return (
+                              <Fragment key={agent.id}>
+                                <tr>
+                                  <td className="university-name">
+                                    <div>{agent.agency_title || agent.name || '—'}</div>
+                                    {(agent.agency_city || agent.agency_country || agent.agency_invite_code) && (
+                                      <div style={{ fontSize: '11px', color: '#64748b' }}>
+                                        {[
+                                          [agent.agency_city, agent.agency_country].filter(Boolean).join(', '),
+                                          agent.agency_invite_code ? `Code: ${agent.agency_invite_code}` : '',
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' · ')}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td>{agent.name || '—'}</td>
+                                  <td>{agent.email}</td>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="secondary-button"
+                                      onClick={() =>
+                                        setExpandedAgencyId(isExpanded ? null : agent.id)
+                                      }
+                                    >
+                                      {agent.agents_count ?? memberList.length} agent
+                                      {(agent.agents_count ?? memberList.length) === 1 ? '' : 's'} ·{' '}
+                                      {isExpanded ? 'Hide' : 'View'}
+                                    </button>
+                                  </td>
+                                  <td>
+                                    <span className={`status-badge ${agent.is_active ? 'active' : 'suspended'}`}>
+                                      {agent.agency_status || (agent.is_active ? 'ACTIVE' : 'SUSPENDED')}
+                                    </span>
+                                    {!agent.is_active && agent.deactivation_reason && (
+                                      <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '4px' }}>
+                                        Reason: {agent.deactivation_reason}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td>
+                                    {deactivateAgentId === agent.id ? (
+                                      <form
+                                        className="admin-reset-form"
+                                        onSubmit={(e) => handleConfirmDeactivateAgent(e, agent)}
+                                      >
+                                        <input
+                                          aria-label={`Reason for suspending ${agent.agency_title || agent.name || agent.email}`}
+                                          required
+                                          minLength={5}
+                                          placeholder="Suspension reason (min 5 chars)"
+                                          value={deactivateReason}
+                                          onChange={(e) => setDeactivateReason(e.target.value)}
+                                        />
+                                        <button
+                                          type="submit"
+                                          className="primary-button"
+                                          disabled={isBusy}
+                                        >
+                                          {isBusy ? 'Saving…' : 'Confirm'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="secondary-button"
+                                          onClick={() => {
+                                            setDeactivateAgentId(null)
+                                            setDeactivateReason('')
+                                          }}
+                                        >
+                                          Cancel
+                                        </button>
+                                      </form>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="secondary-button"
+                                        disabled={isBusy || isSelf}
+                                        title={isSelf ? 'You cannot suspend your own account' : undefined}
+                                        onClick={() => handleToggleAgentActive(agent)}
+                                      >
+                                        {isBusy
+                                          ? 'Updating…'
+                                          : agent.is_active
+                                            ? 'Suspend'
+                                            : 'Activate'}
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                                {isExpanded && (
+                                  <tr>
+                                    <td colSpan="6" style={{ background: '#f8fafc', padding: '12px 16px' }}>
+                                      <strong>
+                                        Agents under {agent.agency_title || agent.name} ({memberList.length})
+                                      </strong>
+                                      {memberList.length === 0 ? (
+                                        <p style={{ margin: '6px 0 0', color: '#64748b' }}>
+                                          No individual agents recorded under this agency yet.
+                                        </p>
+                                      ) : (
+                                        <ul style={{ margin: '8px 0 0', paddingLeft: '18px', display: 'grid', gap: '4px' }}>
+                                          {memberList.map((m) => (
+                                            <li key={m.id}>
+                                              <strong>{m.name || m.email}</strong> ({m.email}) — {m.role} ·{' '}
+                                              {m.is_active ? 'ACTIVE' : 'INACTIVE'}
+                                              {m.deactivation_reason ? ` (${m.deactivation_reason})` : ''}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      )}
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
+                            )
+                          })
                         ) : (
                           <tr>
-                            <td colSpan="4">No agents registered yet.</td>
+                            <td colSpan="6">
+                              {agents.length
+                                ? 'No agencies match your search or filter.'
+                                : 'No agencies registered yet.'}
+                            </td>
                           </tr>
                         )}
                       </tbody>

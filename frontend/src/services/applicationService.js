@@ -8,6 +8,10 @@ export function getApplication(id) {
   return apiRequest(`applications/${encodeURIComponent(id)}/`)
 }
 
+export function getApplicationStudentDossier(id) {
+  return apiRequest(`applications/${encodeURIComponent(id)}/student-dossier/`)
+}
+
 export function createApplication(data) {
   return apiRequest('applications/', { method: 'POST', body: data })
 }
@@ -16,6 +20,12 @@ export function updateApplication(id, data) {
   return apiRequest(`applications/${encodeURIComponent(id)}/`, {
     method: 'PATCH',
     body: data,
+  })
+}
+
+export function deleteApplication(id) {
+  return apiRequest(`applications/${encodeURIComponent(id)}/`, {
+    method: 'DELETE',
   })
 }
 
@@ -32,11 +42,30 @@ export function updateApplicationStatus(id, data) {
   })
 }
 
+export function confirmSubmitApplication(id, remarks = '') {
+  return apiRequest(`applications/${encodeURIComponent(id)}/confirm-submit/`, {
+    method: 'POST',
+    body: { remarks },
+  })
+}
+
 export async function getCatalogUniversities() {
   return normalizeList(await apiRequest('applications/catalog/universities/'))
 }
 
-export async function getCatalogCourses(universityId) {
-  const query = universityId ? `?university=${encodeURIComponent(universityId)}` : ''
+export async function getCatalogCourses(universityOrFilters = {}) {
+  const params = new URLSearchParams()
+  if (typeof universityOrFilters === 'string' || typeof universityOrFilters === 'number') {
+    if (universityOrFilters) params.set('university', String(universityOrFilters))
+  } else if (universityOrFilters && typeof universityOrFilters === 'object') {
+    if (universityOrFilters.university) params.set('university', String(universityOrFilters.university))
+    if (universityOrFilters.country) params.set('country', universityOrFilters.country)
+    if (universityOrFilters.state) params.set('state', universityOrFilters.state)
+    if (universityOrFilters.qualification_level) {
+      params.set('qualification_level', universityOrFilters.qualification_level)
+    }
+    if (universityOrFilters.intake) params.set('intake', universityOrFilters.intake)
+  }
+  const query = params.toString() ? `?${params.toString()}` : ''
   return normalizeList(await apiRequest(`applications/catalog/courses/${query}`))
 }

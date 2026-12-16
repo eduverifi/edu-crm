@@ -3,10 +3,12 @@ import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { ErrorState, LoadingState } from '../components/Feedback'
+import { useAuth } from '../context/useAuth'
 import {
   createRelatedStudentRecord,
   createStudent,
   deleteRelatedStudentRecord,
+  getMyProfile,
   getRelatedStudentRecords,
   getStudent,
   updateRelatedStudentRecord,
@@ -71,7 +73,7 @@ const relatedSteps = [
   {
     collection: 'identity_documents',
     title: 'Identity documents',
-    description: 'Add passport or other identity document details. Document file uploads are not available in this API.',
+    description: 'Add passport or other identity document details. Document files are uploaded on the Documents page.',
     required: ['document_type', 'document_number'],
     fields: [
       { key: 'document_type', label: 'Document type', required: true },
@@ -82,12 +84,6 @@ const relatedSteps = [
       { key: 'document_issue_date', label: 'Issue date', type: 'date' },
       { key: 'document_expiry_date', label: 'Expiry date', type: 'date' },
       { key: 'is_primary_identity_document', label: 'Primary identity document', type: 'checkbox' },
-      { key: 'verification_status', label: 'Verification status', type: 'select', options: [
-        ['', 'Choose status'], ['PENDING', 'Pending'], ['VERIFIED', 'Verified'], ['REJECTED', 'Rejected'],
-      ] },
-      { key: 'verified_by', label: 'Verified by' },
-      { key: 'verification_date', label: 'Verification date', type: 'datetime-local' },
-      { key: 'verification_remarks', label: 'Verification remarks', type: 'textarea' },
     ],
   },
   {
@@ -285,10 +281,13 @@ function RecordEditor({ definition, records, onChange, onAdd, onRemove }) {
 
 export default function StudentFormPage() {
   const { id } = useParams()
+  const { role } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const editing = Boolean(id)
+  const isStudentSelf = role === 'STUDENT' && !id
+  const editing = Boolean(id) || isStudentSelf
   const draft = location.state?.draft
+  const [resolvedStudentId, setResolvedStudentId] = useState(id || null)
   const [values, setValues] = useState(() => {
     const initial = { ...blankValues, ...(draft?.values || {}) }
     if (typeof initial.has_taken_english_test === 'boolean') {
@@ -308,10 +307,10 @@ export default function StudentFormPage() {
     setLoading(true)
     setError(draft?.error || '')
     try {
-      const [student, related] = await Promise.all([
-        getStudent(id),
-        getRelatedStudentRecords(id),
-      ])
+      const student = isStudentSelf ? await getMyProfile() : await getStudent(id)
+      const targetId = student.id
+      setResolvedStudentId(targetId)
+      const related = await getRelatedStudentRecords(targetId)
       if (!draft) {
         setValues((current) => ({
           ...current,
@@ -339,7 +338,7 @@ export default function StudentFormPage() {
     } finally {
       setLoading(false)
     }
-  }, [editing, id, draft])
+  }, [editing, id, isStudentSelf, draft])
 
   useEffect(() => {
     load()
@@ -407,7 +406,7 @@ export default function StudentFormPage() {
   async function saveProfileAndRecords() {
     setSaving(true)
     setError('')
-    let studentId = id
+    let studentId = resolvedStudentId || id
     let workingRecords = { ...records }
     let remainingDeletes = [...deletedRecords]
     try {
@@ -419,6 +418,8 @@ export default function StudentFormPage() {
       }
       delete payload.id
       delete payload.user
+      delete payload.linked_agencies
+      delete payload.profile_checklist
       delete payload.created_at
       delete payload.updated_at
 
@@ -448,7 +449,7 @@ export default function StudentFormPage() {
         remainingDeletes = remainingDeletes.filter((entry) => entry.id !== item.id || entry.collection !== item.collection)
         setDeletedRecords((current) => current.filter((entry) => entry.id !== item.id || entry.collection !== item.collection))
       }
-      navigate(`/students/${studentId}`)
+      navigate(isStudentSelf ? '/profile' : `/students/${studentId}`)
     } catch (requestError) {
       if (studentId && !editing) {
         navigate(`/students/${studentId}/edit`, {
@@ -488,7 +489,7 @@ export default function StudentFormPage() {
 
   return (
     <div className="page-stack form-page">
-      <Link className="back-link" to={editing ? `/students/${id}` : '/students'}>
+      <Link className="back-link" to={isStudentSelf ? '/profile' : editing ? `/students/${id}` : '/students'}>
         <ArrowLeft size={16} /> Back
       </Link>
       <section className="page-heading">

@@ -1,49 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Edit3, Plus, Search, Users } from 'lucide-react'
+import { ArrowUpRight, Edit3, Plus, Search, UserPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
-import { getStudents } from '../services/studentService'
+import StatusBadge from '../components/StatusBadge'
+import { getAgencyLinks, onboardOrLinkStudent } from '../services/studentService'
 
-const pageSize = 10
-const emptyFilters = {
-  search: '',
-  classification: '',
-  nationality: '',
-  gender: '',
-  dateFrom: '',
-  dateTo: '',
-  sort: 'newest',
-}
-
-function getFullName(student) {
-  return [student.first_name, student.middle_name, student.last_name]
-    .filter(Boolean)
-    .join(' ')
-}
-
-function getDate(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
+const emptyOnboardForm = {
+  email_address: '',
+  first_name: '',
+  last_name: '',
+  mobile_number: '',
+  country: '',
+  document_type: 'PASSPORT',
+  issuing_country: '',
+  document_number: '',
 }
 
 export default function StudentsPage() {
-  const [students, setStudents] = useState([])
-  const [filters, setFilters] = useState(emptyFilters)
-  const [page, setPage] = useState(1)
+  const [links, setLinks] = useState([])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ALL')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const [showAddForm, setShowAddForm] = useState(false)
+  const [form, setForm] = useState(emptyOnboardForm)
+  const [submitting, setSubmitting] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [actionSuccess, setActionSuccess] = useState('')
+
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
     setError('')
     try {
-      setStudents(await getStudents())
+      setLinks(await getAgencyLinks())
     } catch (requestError) {
       setError(requestError.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
@@ -51,172 +46,267 @@ export default function StudentsPage() {
     load()
   }, [load])
 
-  const nationalities = useMemo(
-    () => [...new Set(students.map((student) => student.nationality).filter(Boolean))].sort(),
-    [students],
-  )
-  const genders = useMemo(
-    () => [...new Set(students.map((student) => student.gender).filter(Boolean))].sort(),
-    [students],
-  )
-  const filtered = useMemo(() => {
-    const query = filters.search.trim().toLowerCase()
-    const result = students.filter((student) => {
-      const matchesSearch = !query || [
-        student.id,
-        student.first_name,
-        student.middle_name,
-        student.last_name,
-        student.email_address,
-        student.mobile_number,
-        student.applicant_type,
-        student.nationality,
-      ].filter((value) => value !== null && value !== undefined)
-        .join(' ')
-        .toLowerCase()
-        .includes(query)
-      const createdDate = getDate(student.created_at)
-      return matchesSearch
-        && (!filters.classification || student.applicant_type === filters.classification)
-        && (!filters.nationality || student.nationality === filters.nationality)
-        && (!filters.gender || student.gender === filters.gender)
-        && (!filters.dateFrom || (createdDate && createdDate >= filters.dateFrom))
-        && (!filters.dateTo || (createdDate && createdDate <= filters.dateTo))
-    })
-
-    return result.sort((a, b) => {
-      if (filters.sort === 'name') return getFullName(a).localeCompare(getFullName(b))
-      if (filters.sort === 'oldest') return new Date(a.created_at || 0) - new Date(b.created_at || 0)
-      return new Date(b.created_at || 0) - new Date(a.created_at || 0)
-    })
-  }, [students, filters])
-
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const visible = filtered.slice((page - 1) * pageSize, page * pageSize)
-  const invalidDateRange = Boolean(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo)
-
-  function updateFilter(name, value) {
-    setFilters((current) => ({ ...current, [name]: value }))
-    setPage(1)
+  async function handleOnboardOrLink(event) {
+    event.preventDefault()
+    setSubmitting(true)
+    setActionError('')
+    setActionSuccess('')
+    try {
+      const result = await onboardOrLinkStudent(form)
+      setActionSuccess(result.detail || 'Student processed successfully.')
+      setForm(emptyOnboardForm)
+      setShowAddForm(false)
+      await load({ silent: true })
+    } catch (requestError) {
+      setActionError(requestError.message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  if (loading) return <LoadingState label="Loading student records…" />
-  if (error) return <ErrorState message={error} onRetry={load} />
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    return links.filter((link) => {
+      const matchesStatus = statusFilter === 'ALL' || link.status === statusFilter
+      const matchesQuery =
+        !needle ||
+        [link.student_name, link.student_email, link.student]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(needle)
+      return matchesStatus && matchesQuery
+    })
+  }, [links, search, statusFilter])
+
+  if (loading) return <LoadingState label="Loading your students…" />
+  if (error) return <ErrorState message={error} onRetry={() => load()} />
 
   return (
     <div className="page-stack">
       <section className="page-heading">
         <div>
           <p className="eyebrow">STUDENT MANAGEMENT</p>
-          <h1>Students</h1>
-          <p className="muted-copy">Search, filter, and manage the student records your account is authorized to access.</p>
+          <h1>My Students</h1>
+          <p className="muted-copy">
+            Add a new student or send a link request by email or passport number if they already have an account.
+          </p>
         </div>
-        <Link className="primary-button" to="/students/new">
-          <Plus size={17} /> Register student
-        </Link>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={() => {
+            setShowAddForm((open) => !open)
+            setActionError('')
+          }}
+        >
+          <Plus size={17} /> {showAddForm ? 'Close Form' : 'Add or Link Student'}
+        </button>
       </section>
 
+      {actionError && <div className="inline-error" role="alert">{actionError}</div>}
+      {actionSuccess && (
+        <div className="feedback-card" role="status">
+          <UserPlus size={18} />
+          <span>{actionSuccess}</span>
+        </div>
+      )}
+
+      {showAddForm && (
+        <form className="panel student-form form-container" onSubmit={handleOnboardOrLink}>
+          <div className="panel-heading">
+            <div>
+              <h2>Add or Link Student</h2>
+              <p>If an existing student matches this email or identity document, a link request will be sent for their approval.</p>
+            </div>
+          </div>
+          <div className="form-grid">
+            <label className="form-field" htmlFor="onboard-email">
+              <span>Email address</span>
+              <input
+                id="onboard-email"
+                type="email"
+                placeholder="student@example.com"
+                value={form.email_address}
+                onChange={(e) => setForm({ ...form, email_address: e.target.value })}
+              />
+            </label>
+            <label className="form-field" htmlFor="onboard-first">
+              <span>First name (required for new student)</span>
+              <input
+                id="onboard-first"
+                placeholder="First name"
+                value={form.first_name}
+                onChange={(e) => setForm({ ...form, first_name: e.target.value })}
+              />
+            </label>
+            <label className="form-field" htmlFor="onboard-last">
+              <span>Last name</span>
+              <input
+                id="onboard-last"
+                placeholder="Last name"
+                value={form.last_name}
+                onChange={(e) => setForm({ ...form, last_name: e.target.value })}
+              />
+            </label>
+            <label className="form-field" htmlFor="onboard-mobile">
+              <span>Mobile number</span>
+              <input
+                id="onboard-mobile"
+                placeholder="+91 98765 43210"
+                value={form.mobile_number}
+                onChange={(e) => setForm({ ...form, mobile_number: e.target.value })}
+              />
+            </label>
+            <label className="form-field" htmlFor="onboard-country">
+              <span>Country</span>
+              <input
+                id="onboard-country"
+                placeholder="Country"
+                value={form.country}
+                onChange={(e) => setForm({ ...form, country: e.target.value })}
+              />
+            </label>
+            <label className="form-field" htmlFor="onboard-doc-type">
+              <span>Primary ID type</span>
+              <select
+                id="onboard-doc-type"
+                value={form.document_type}
+                onChange={(e) => setForm({ ...form, document_type: e.target.value })}
+              >
+                <option value="PASSPORT">Passport</option>
+                <option value="NATIONAL_ID">National ID</option>
+                <option value="BIRTH_CERTIFICATE">Birth Certificate</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </label>
+            <label className="form-field" htmlFor="onboard-doc-country">
+              <span>ID issuing country</span>
+              <input
+                id="onboard-doc-country"
+                placeholder="Issuing country"
+                value={form.issuing_country}
+                onChange={(e) => setForm({ ...form, issuing_country: e.target.value })}
+              />
+            </label>
+            <label className="form-field" htmlFor="onboard-doc-number">
+              <span>ID / Passport number</span>
+              <input
+                id="onboard-doc-number"
+                placeholder="Document number"
+                value={form.document_number}
+                onChange={(e) => setForm({ ...form, document_number: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="form-actions">
+            <button className="secondary-button" type="button" onClick={() => setShowAddForm(false)}>
+              Cancel
+            </button>
+            <button className="primary-button" disabled={submitting} type="submit">
+              {submitting ? 'Processing…' : 'Check & Add / Send Request'}
+            </button>
+          </div>
+        </form>
+      )}
+
       <section className="panel list-panel">
-        <div className="list-toolbar student-filters">
+        <div className="list-toolbar">
           <div className="search-field">
             <Search size={18} />
             <input
-              aria-label="Search by student ID, name, email or phone"
-              onChange={(event) => updateFilter('search', event.target.value)}
-              placeholder="Search ID, name, email, phone…"
-              value={filters.search}
+              aria-label="Search students"
+              placeholder="Search student name or email…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <select aria-label="Filter by classification" className="toolbar-select" onChange={(event) => updateFilter('classification', event.target.value)} value={filters.classification}>
-            <option value="">All classifications</option>
-            <option value="DOMESTIC">Domestic</option>
-            <option value="INTERNATIONAL">International</option>
-          </select>
-          <select aria-label="Filter by nationality" className="toolbar-select" onChange={(event) => updateFilter('nationality', event.target.value)} value={filters.nationality}>
-            <option value="">All nationalities</option>
-            {nationalities.map((nationality) => <option key={nationality} value={nationality}>{nationality}</option>)}
-          </select>
-          <select aria-label="Filter by gender" className="toolbar-select" onChange={(event) => updateFilter('gender', event.target.value)} value={filters.gender}>
-            <option value="">All genders</option>
-            {genders.map((gender) => <option key={gender} value={gender}>{gender}</option>)}
-          </select>
-          <label className="date-filter">From <input aria-label="Added from date" onChange={(event) => updateFilter('dateFrom', event.target.value)} type="date" value={filters.dateFrom} /></label>
-          <label className="date-filter">To <input aria-label="Added to date" onChange={(event) => updateFilter('dateTo', event.target.value)} type="date" value={filters.dateTo} /></label>
-          <select aria-label="Sort students" className="toolbar-select" onChange={(event) => updateFilter('sort', event.target.value)} value={filters.sort}>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="name">Name A–Z</option>
+          <select
+            aria-label="Filter by link status"
+            className="toolbar-select"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ALL">All link statuses</option>
+            <option value="APPROVED">Approved</option>
+            <option value="PENDING">Pending approval</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="REVOKED">Revoked</option>
           </select>
           <span className="result-count">{filtered.length} records</span>
         </div>
-        {invalidDateRange && <p className="filter-warning" role="alert">The start date must be on or before the end date.</p>}
 
-        {visible.length ? (
-          <>
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Student</th>
-                    <th>Email</th>
-                    <th>Phone</th>
-                    <th>Nationality</th>
-                    <th>Classification</th>
-                    <th>Added</th>
-                    <th><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((student) => (
-                    <tr key={student.id}>
+        {filtered.length ? (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Email</th>
+                  <th>Link status</th>
+                  <th>Pending docs</th>
+                  <th>Applications</th>
+                  <th>Latest stage</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((link) => {
+                  const isApproved = link.status === 'APPROVED'
+                  return (
+                    <tr key={link.id}>
                       <td>
-                        <Link className="student-cell" to={`/students/${student.id}`}>
-                          <span className="record-avatar">{student.first_name?.slice(0, 1) || 'S'}</span>
-                          <span>
-                            <strong>{getFullName(student) || `Student #${student.id}`}</strong>
-                            <small>Student #{student.id}</small>
+                        {isApproved ? (
+                          <Link className="student-cell" to={`/students/${link.student}`}>
+                            <span className="record-avatar">{link.student_name?.slice(0, 1) || 'S'}</span>
+                            <span>
+                              <strong>{link.student_name || `Student #${link.student}`}</strong>
+                              <small>Student #{link.student}</small>
+                            </span>
+                          </Link>
+                        ) : (
+                          <span className="student-cell">
+                            <span className="record-avatar">{link.student_name?.slice(0, 1) || 'S'}</span>
+                            <span>
+                              <strong>{link.student_name || `Student #${link.student}`}</strong>
+                              <small>Student #{link.student}</small>
+                            </span>
                           </span>
-                        </Link>
+                        )}
                       </td>
-                      <td>{student.email_address || '—'}</td>
-                      <td>{student.mobile_number || '—'}</td>
-                      <td>{student.nationality || '—'}</td>
-                      <td><span className="classification-chip">{student.applicant_type || 'Unclassified'}</span></td>
-                      <td>{student.created_at ? new Date(student.created_at).toLocaleDateString() : '—'}</td>
+                      <td>{link.student_email || '—'}</td>
+                      <td><StatusBadge status={link.status?.toLowerCase()} /></td>
+                      <td>{isApproved ? link.pending_documents_count ?? 0 : '—'}</td>
+                      <td>{isApproved ? link.applications_count ?? 0 : '—'}</td>
                       <td>
-                        <div className="table-actions">
-                          <Link className="icon-link" aria-label={`View ${getFullName(student) || `student ${student.id}`}`} title="View profile" to={`/students/${student.id}`}>
-                            <ArrowUpRight size={17} />
-                          </Link>
-                          <Link className="icon-link" aria-label={`Edit ${getFullName(student) || `student ${student.id}`}`} title="Edit student" to={`/students/${student.id}/edit`}>
-                            <Edit3 size={16} />
-                          </Link>
-                        </div>
+                        {isApproved && link.latest_application_status
+                          ? <StatusBadge status={link.latest_application_status} />
+                          : '—'}
+                      </td>
+                      <td>
+                        {isApproved ? (
+                          <div className="table-actions">
+                            <Link className="icon-link" title="View profile" to={`/students/${link.student}`}>
+                              <ArrowUpRight size={17} />
+                            </Link>
+                            <Link className="icon-link" title="Edit student" to={`/students/${link.student}/edit`}>
+                              <Edit3 size={16} />
+                            </Link>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>Awaiting consent</span>
+                        )}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="pagination">
-              <span>Page {page} of {pages}</span>
-              <div>
-                <button className="secondary-button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-                <button className="secondary-button" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</button>
-              </div>
-            </div>
-          </>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState
-            title={students.length ? 'No matching students' : 'No student records yet'}
-            description={students.length ? 'Adjust your search or filters to find a student.' : 'Create the first profile to start managing student information.'}
-            action={
-              !students.length && (
-                <Link className="primary-button" to="/students/new">
-                  <Users size={17} /> Register student
-                </Link>
-              )
-            }
+            title={links.length ? 'No matching students' : 'No students linked yet'}
+            description="Click Add or Link Student above to onboard a new student or request access to an existing profile."
           />
         )}
       </section>

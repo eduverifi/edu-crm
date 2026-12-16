@@ -1,9 +1,12 @@
+import re
+
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.middleware.csrf import get_token
 from django.urls import include
 from django.urls import path
+from django.urls import re_path
 from django.views import defaults as default_views
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -29,8 +32,10 @@ def csrf_token(request):
     return response
 
 
+spa_index_view = never_cache(TemplateView.as_view(template_name="index.html"))
+
 urlpatterns = [
-    path("", TemplateView.as_view(template_name="pages/home.html"), name="home"),
+    path("", spa_index_view, name="home"),
     path(
         "about/",
         TemplateView.as_view(template_name="pages/about.html"),
@@ -46,8 +51,11 @@ urlpatterns = [
     path("api/auth/login/", auth_login, name="auth-login"),
     path("api/auth/signup/", auth_signup, name="auth-signup"),
     path("api/auth/logout/", auth_logout, name="auth-logout"),
-    # Department management
-    path("university/departments/", include("educonnect.departments.urls", namespace="departments")),
+    # Legacy university template routes moved under /legacy/university/ so the SPA owns /university/*
+    path(
+        "legacy/university/departments/",
+        include("educonnect.departments.urls", namespace="departments"),
+    ),
     path(
         "api/universities/",
         include(("educonnect.universities.api_urls", "universities_api"), namespace="universities_api"),
@@ -57,12 +65,13 @@ urlpatterns = [
         include(("educonnect.departments.api_urls", "departments_api"), namespace="departments_api"),
     ),
     path("api/courses/", include("educonnect.courses.urls")),
-    path("university/courses/", include("educonnect.courses.page_urls")),
+    path("legacy/university/courses/", include("educonnect.courses.page_urls")),
     # University management
-    path("university/", include("educonnect.universities.urls", namespace="universities")),
+    path("legacy/university/", include("educonnect.universities.urls", namespace="universities")),
     path("api/", include("educonnect.students.urls")),
     path("api/documents/", include("educonnect.documents.urls")),
     path("api/applications/", include("educonnect.applications.urls")),
+    path("api/agencies/", include("educonnect.agencies.urls")),
     path("api/admin/", include("educonnect.admin_portal.urls")),
     # Media files
     *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
@@ -95,3 +104,12 @@ if settings.DEBUG:
             path("__debug__/", include(debug_toolbar.urls)),
             *urlpatterns,
         ]
+
+admin_prefix = re.escape(settings.ADMIN_URL.lstrip("/"))
+urlpatterns += [
+    re_path(
+        rf"^(?!api/|accounts/|users/|media/|static/|assets/|legacy/|__debug__/|{admin_prefix}).*$",
+        spa_index_view,
+        name="spa-fallback",
+    ),
+]

@@ -15,7 +15,7 @@ export default function UnsupportedRolePage() {
     setSubmitting(true)
     try {
       await signOut()
-      await refresh()
+      await refresh({ silent: true })
       navigate('/login', { replace: true })
     } catch (requestError) {
       setError(requestError.message)

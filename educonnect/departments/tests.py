@@ -140,5 +140,5 @@ def test_existing_department_pages_still_work():
     client = Client()
     client.force_login(user)
 
-    assert client.get("/university/departments/").status_code == status.HTTP_200_OK
-    assert client.get("/university/departments/add/").status_code == status.HTTP_200_OK
+    assert client.get("/legacy/university/departments/").status_code == status.HTTP_200_OK
+    assert client.get("/legacy/university/departments/add/").status_code == status.HTTP_200_OK

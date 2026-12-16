@@ -9,6 +9,7 @@ from .views import (
 
 router = DefaultRouter()
 router.register("universities", AdminUniversityViewSet, basename="admin-university")
+router.register("agencies", AdminAgentViewSet, basename="admin-agency")
 router.register("agents", AdminAgentViewSet, basename="admin-agent")
 
 urlpatterns = [

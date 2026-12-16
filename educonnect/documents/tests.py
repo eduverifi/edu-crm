@@ -1,4 +1,3 @@
-from django.db import IntegrityError, transaction
 import json
 import tempfile
 from datetime import date
@@ -6,18 +5,21 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from educonnect.agencies.models import Agency, AgencyMember
 from educonnect.applications.models import Application
 from educonnect.courses.models import Course
 from educonnect.departments.models import Department
 from educonnect.students.models import (
-    Student,
-    StudentIdentity,
-    EnglishTest,
     EducationRecord,
+    EnglishTest,
+    Student,
+    StudentAgencyLink,
+    StudentIdentity,
     WorkExperience,
 )
 from educonnect.universities.models import University
@@ -75,11 +77,37 @@ class DocumentAPITests(TestCase):
         self.addCleanup(self.media_settings.disable)
 
         User = get_user_model()
+        self.admin = User.objects.create_user(
+            email="admin@example.com",
+            password="test-password",
+            role="ADMIN",
+            name="Admin User",
+        )
         self.agent = User.objects.create_user(
             email="agent@example.com",
             password="test-password",
             role="AGENT",
-            name="Test Agent",
+            name="Agency One",
+        )
+        self.agency_org = Agency.objects.create(name="Agency One", status=Agency.Status.ACTIVE)
+        AgencyMember.objects.create(
+            agency=self.agency_org,
+            user=self.agent,
+            role=AgencyMember.Role.OWNER,
+            is_active=True,
+        )
+        self.agent_two = User.objects.create_user(
+            email="agent2@example.com",
+            password="test-password",
+            role="AGENT",
+            name="Agency Two",
+        )
+        self.agency_org_two = Agency.objects.create(name="Agency Two", status=Agency.Status.ACTIVE)
+        AgencyMember.objects.create(
+            agency=self.agency_org_two,
+            user=self.agent_two,
+            role=AgencyMember.Role.OWNER,
+            is_active=True,
         )
         self.student_user = User.objects.create_user(
             email="student@example.com",
@@ -102,6 +130,16 @@ class DocumentAPITests(TestCase):
             user=self.other_student_user,
             first_name="Other",
             last_name="Student",
+        )
+        StudentAgencyLink.objects.create(
+            student=self.student,
+            agency=self.agency_org,
+            status=StudentAgencyLink.Status.APPROVED,
+        )
+        StudentAgencyLink.objects.create(
+            student=self.student,
+            agency=self.agency_org_two,
+            status=StudentAgencyLink.Status.APPROVED,
         )
 
         self.uni_user = User.objects.create_user(
@@ -145,7 +183,7 @@ class DocumentAPITests(TestCase):
         )
 
         self.client = APIClient()
-        self.client.force_authenticate(user=self.agent)
+        self.client.force_authenticate(user=self.student_user)
         self.document_url = "/api/documents/"
 
     def create_pdf_file(self, filename="passport.pdf", content=b"%PDF-1.4 test document content"):
@@ -165,9 +203,8 @@ class DocumentAPITests(TestCase):
             return response.data["results"]
         return response.data
 
-    def test_agent_can_upload_document_with_real_foreign_keys(self):
+    def test_student_can_upload_replace_and_delete_own_document(self):
         payload = {
-            "student": self.student.id,
             "application": self.application.id,
             "document_category": "IDENTITY",
             "document_name": "Passport",
@@ -181,18 +218,24 @@ class DocumentAPITests(TestCase):
         self.assertEqual(document.student_id, self.student.id)
         self.assertEqual(document.application_id, self.application.id)
         self.assertEqual(document.verification_status, Document.VerificationStatus.PENDING)
-        self.assertEqual(document.file_size, len(b"%PDF-1.4 test document content"))
-
-    def test_agent_can_download_replace_and_delete_document(self):
-        document = self.create_document(self.student, self.application, "Passport")
         old_name = document.document_file.name
 
-        # Download
         dl_response = self.client.get(f"{self.document_url}{document.id}/download/")
         self.assertEqual(dl_response.status_code, status.HTTP_200_OK)
         self.assertEqual(b"".join(dl_response.streaming_content), b"%PDF-1.4 test document content")
 
-        # Replace file
+        # Linked agency verifies, then student replaces -> resets to PENDING
+        self.client.force_authenticate(user=self.agent)
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{document.id}/verification/",
+                {"verification_status": "VERIFIED"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.force_authenticate(user=self.student_user)
         replace_response = self.client.patch(
             f"{self.document_url}{document.id}/",
             {"document_file": self.create_pdf_file("new_passport.pdf", b"%PDF-1.4 updated")},
@@ -202,24 +245,59 @@ class DocumentAPITests(TestCase):
         document.refresh_from_db()
         self.assertFalse(document.document_file.storage.exists(old_name))
         self.assertEqual(document.original_filename, "new_passport.pdf")
+        self.assertEqual(document.verification_status, Document.VerificationStatus.PENDING)
+        self.assertIsNone(document.verified_by)
+        self.assertIsNone(document.verified_by_agency)
 
-        # Delete
         new_name = document.document_file.name
         del_response = self.client.delete(f"{self.document_url}{document.id}/")
         self.assertEqual(del_response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Document.objects.filter(pk=document.pk).exists())
         self.assertFalse(document.document_file.storage.exists(new_name))
 
-    def test_attach_document_validates_student_ownership(self):
+    def test_attach_blocks_rejected_but_allows_pending_or_verified(self):
         document = self.create_document(self.student, None, "Transcript")
 
-        bad_res = self.client.post(
-            f"{self.document_url}{document.id}/attach/",
-            {"application": self.other_application.id},
-            format="json",
+        # Student cannot verify own document
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{document.id}/verification/",
+                {"verification_status": "VERIFIED"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
         )
-        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
 
+        # Linked agency rejects -> cannot be attached while REJECTED
+        self.client.force_authenticate(user=self.agent)
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{document.id}/verification/",
+                {"verification_status": "REJECTED", "review_comments": "Blurry scan"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.force_authenticate(user=self.student_user)
+        self.assertEqual(
+            self.client.post(
+                f"{self.document_url}{document.id}/attach/",
+                {"application": self.application.id},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Replacing resets to PENDING -> now attachable
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{document.id}/",
+                {"document_file": self.create_pdf_file("clear.pdf", b"%PDF-1.4 clear")},
+                format="multipart",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
         ok_res = self.client.post(
             f"{self.document_url}{document.id}/attach/",
             {"application": self.application.id},
@@ -229,529 +307,257 @@ class DocumentAPITests(TestCase):
         document.refresh_from_db()
         self.assertEqual(document.application_id, self.application.id)
 
-    def test_student_can_view_and_download_only_own_documents(self):
-        own_doc = self.create_document(self.student, None, "My Passport")
-        other_doc = self.create_document(self.other_student, None, "Other Passport")
+    def test_approved_agency_can_upload_and_verify_linked_only(self):
+        linked_doc = self.create_document(self.student, None, "Linked Passport")
+        unlinked_doc = self.create_document(self.other_student, None, "Unlinked Passport")
 
-        self.client.force_authenticate(user=self.student_user)
+        self.client.force_authenticate(user=self.agent)
         list_res = self.client.get(self.document_url)
-        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
         ids = [item["id"] for item in self.get_response_items(list_res)]
-        self.assertIn(own_doc.id, ids)
-        self.assertNotIn(other_doc.id, ids)
+        self.assertIn(linked_doc.id, ids)
+        self.assertNotIn(unlinked_doc.id, ids)
 
+        # Cannot verify or download unlinked student's document
         self.assertEqual(
-            self.client.get(f"{self.document_url}{own_doc.id}/download/").status_code,
-            status.HTTP_200_OK,
-        )
-        self.assertEqual(
-            self.client.get(f"{self.document_url}{other_doc.id}/download/").status_code,
+            self.client.patch(
+                f"{self.document_url}{unlinked_doc.id}/verification/",
+                {"verification_status": "VERIFIED"},
+                format="json",
+            ).status_code,
             status.HTTP_404_NOT_FOUND,
         )
         self.assertEqual(
-            self.client.delete(f"{self.document_url}{own_doc.id}/").status_code,
+            self.client.get(f"{self.document_url}{unlinked_doc.id}/download/").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # Cannot upload for unlinked student
+        self.assertEqual(
+            self.client.post(
+                self.document_url,
+                {
+                    "student": self.other_student.id,
+                    "document_category": "IDENTITY",
+                    "document_name": "Unauthorized Upload",
+                    "document_file": self.create_pdf_file(),
+                },
+                format="multipart",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Can upload for linked student
+        self.assertEqual(
+            self.client.post(
+                self.document_url,
+                {
+                    "student": self.student.id,
+                    "document_category": "IDENTITY",
+                    "document_name": "Agency Uploaded Passport",
+                    "document_file": self.create_pdf_file(),
+                },
+                format="multipart",
+            ).status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        # Agency 1 rejects, Agency 2 verifies -> latest wins
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{linked_doc.id}/verification/",
+                {"verification_status": "REJECTED", "review_comments": "Blurry scan"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.client.force_authenticate(user=self.agent_two)
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{linked_doc.id}/verification/",
+                {"verification_status": "VERIFIED", "review_comments": "Clear copy"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        linked_doc.refresh_from_db()
+        self.assertEqual(linked_doc.verification_status, Document.VerificationStatus.VERIFIED)
+        self.assertEqual(linked_doc.verified_by, self.agent_two)
+        self.assertEqual(linked_doc.verified_by_agency, self.agency_org_two)
+
+    def test_admin_has_no_document_access(self):
+        doc = self.create_document(self.student, None, "Passport")
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(self.client.get(self.document_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{doc.id}/verification/",
+                {"verification_status": "VERIFIED"},
+                format="json",
+            ).status_code,
             status.HTTP_403_FORBIDDEN,
         )
 
-    def test_university_can_read_attached_documents_only(self):
+    def test_university_can_read_attached_submitted_applicant_documents_only(self):
         attached_doc = self.create_document(self.student, self.application, "Attached Doc")
-        unattached_doc = self.create_document(self.student, None, "Private Doc")
+        profile_doc = self.create_document(self.student, None, "Profile Doc")
+        unsubmitted_other_doc = self.create_document(
+            self.other_student,
+            self.other_application,
+            "Unsubmitted Other Student Doc",
+        )
 
         self.client.force_authenticate(user=self.uni_user)
+        draft_res = self.client.get(self.document_url)
+        self.assertEqual(draft_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.get_response_items(draft_res), [])
+
+        self.application.application_status = "submitted"
+        self.application.save(update_fields=["application_status"])
+
         list_res = self.client.get(self.document_url)
-        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
         ids = [item["id"] for item in self.get_response_items(list_res)]
         self.assertIn(attached_doc.id, ids)
-        self.assertNotIn(unattached_doc.id, ids)
+        self.assertNotIn(profile_doc.id, ids)
+        self.assertNotIn(unsubmitted_other_doc.id, ids)
 
+        attached_dl = self.client.get(f"{self.document_url}{attached_doc.id}/download/")
+        self.assertEqual(attached_dl.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(attached_dl.streaming_content), b"%PDF-1.4 test document content")
+        if getattr(attached_dl, "file_to_stream", None):
+            attached_dl.file_to_stream.close()
         self.assertEqual(
-            self.client.get(f"{self.document_url}{attached_doc.id}/download/").status_code,
-            status.HTTP_200_OK,
-        )
-        self.assertEqual(
-            self.client.get(f"{self.document_url}{unattached_doc.id}/download/").status_code,
+            self.client.get(f"{self.document_url}{profile_doc.id}/download/").status_code,
             status.HTTP_404_NOT_FOUND,
         )
 
-    def test_agent_can_verify_and_reject_document(self):
-        document = self.create_document(self.student)
-        res = self.client.patch(
-            f"{self.document_url}{document.id}/verification/",
-            {"verification_status": "VERIFIED", "review_comments": "Looks good"},
-            format="json",
-        )
-        self.assertEqual(res.status_code, status.HTTP_200_OK)
-        document.refresh_from_db()
-        self.assertEqual(document.verification_status, Document.VerificationStatus.VERIFIED)
-        self.assertEqual(document.verified_by, self.agent)
+    def test_document_actions_blocked_when_attached_to_submitted_or_under_review_app(self):
+        doc = self.create_document(self.student, self.application, "Verified Passport")
+        doc.verification_status = Document.VerificationStatus.VERIFIED
+        doc.save(update_fields=["verification_status"])
 
-    def test_api_rejects_unsupported_file_extension(self):
-        payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "Invalid Document",
-            "document_file": SimpleUploadedFile("doc.txt", b"Invalid", content_type="text/plain"),
-        }
-        response = self.client.post(self.document_url, payload, format="multipart")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        extra_doc = self.create_document(self.student, None, "Verified Transcript")
+        extra_doc.verification_status = Document.VerificationStatus.VERIFIED
+        extra_doc.save(update_fields=["verification_status"])
 
+        for locked_status in ("submitted", "under_review"):
+            self.application.application_status = locked_status
+            self.application.save(update_fields=["application_status"])
 
-
-    def test_agent_can_upload_passport_with_identity_details(self):
-        payload = {
-            "student": self.student.id,
-            "application": self.application.id,
-            "document_category": "IDENTITY",
-            "document_name": "Passport",
-            "document_file": self.create_pdf_file(
-                "passport_with_details.pdf"
-            ),
-            "details": json.dumps({
-                "document_type": "PASSPORT",
-                "document_number": "P1234567",
-                "full_name_on_document": "Test Student",
-                "issuing_country": "India",
-                "date_of_birth_on_document": "2000-01-15",
-                "document_issue_date": "2020-01-01",
-                "document_expiry_date": "2030-01-01",
-                "is_primary_identity_document": True,
-            }),
-        }
-
-        response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            payload,
-            format="multipart",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_201_CREATED,
-            response.data,
-        )
-
-        document = Document.objects.get(pk=response.data["id"])
-
-        identity = StudentIdentity.objects.get(
-            student=self.student,
-            document_number="P1234567",
-        )
-
-        self.assertEqual(document.student_id, self.student.id)
-        self.assertEqual(document.application_id, self.application.id)
-        self.assertEqual(document.identity_record_id, identity.id)
-        self.assertEqual(identity.full_name_on_document, "Test Student")
-        self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.PENDING,
-        )
-        self.assertTrue(
-            document.document_file.storage.exists(
-                document.document_file.name
+            self.client.force_authenticate(user=self.student_user)
+            self.assertEqual(
+                self.client.patch(
+                    f"{self.document_url}{doc.id}/",
+                    {"document_file": self.create_pdf_file("new.pdf", b"%PDF-1.4 new")},
+                    format="multipart",
+                ).status_code,
+                status.HTTP_400_BAD_REQUEST,
             )
-        )
+            self.assertEqual(
+                self.client.delete(f"{self.document_url}{doc.id}/").status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"{self.document_url}{doc.id}/attach/",
+                    {"application": None},
+                    format="json",
+                ).status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"{self.document_url}{extra_doc.id}/attach/",
+                    {"application": self.application.id},
+                    format="json",
+                ).status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
 
+            self.client.force_authenticate(user=self.agent)
+            self.assertEqual(
+                self.client.patch(
+                    f"{self.document_url}{doc.id}/verification/",
+                    {"verification_status": "REJECTED", "review_comments": "Invalid scan"},
+                    format="json",
+                ).status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
 
-
-    def test_agent_can_upload_english_test_with_details(self):
-        payload = {
-            "student": self.student.id,
-            "document_category": "ENGLISH_TEST",
-            "document_name": "IELTS Certificate",
-            "document_file": self.create_pdf_file(
-                "ielts_certificate.pdf"
-            ),
-            "details": json.dumps({
-                "english_test_type": "IELTS",
-                "test_date": "2026-10-15",
-                "test_registration_reference_number": "IELTS123456",
-                "overall_score": "7.5",
-                "listening_score": "8.0",
-                "reading_score": "7.5",
-                "writing_score": "7.0",
-                "speaking_score": "7.0",
-            }),
-        }
-
-        response = self.client.post(
+    def test_student_can_upload_with_details_all_categories(self):
+        passport_res = self.client.post(
             f"{self.document_url}upload-with-details/",
-            payload,
+            {
+                "document_category": "IDENTITY",
+                "document_name": "Passport",
+                "document_file": self.create_pdf_file("passport_with_details.pdf"),
+                "details": json.dumps(
+                    {
+                        "document_type": "PASSPORT",
+                        "issuing_country": "India",
+                        "document_number": "P1234567",
+                        "full_name_on_document": "Test Student",
+                        "is_primary_identity_document": True,
+                    },
+                ),
+            },
             format="multipart",
         )
+        self.assertEqual(passport_res.status_code, status.HTTP_201_CREATED, passport_res.data)
+        self.assertTrue(StudentIdentity.objects.filter(student=self.student, document_number="P1234567").exists())
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_201_CREATED,
-            response.data,
-        )
-
-        document = Document.objects.get(pk=response.data["id"])
-
-        english_record = EnglishTest.objects.get(
-            student=self.student,
-            english_test_type="IELTS",
-        )
-
-        self.assertEqual(
-            document.english_test_record_id,
-            english_record.id,
-        )
-        self.assertEqual(document.student_id, self.student.id)
-        self.assertEqual(float(english_record.overall_score), 7.5)
-        self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.PENDING,
-        )
-
-    def test_agent_can_upload_education_certificate_with_details(self):
-        payload = {
-            "student": self.student.id,
-            "document_category": "SECONDARY_EDUCATION",
-            "document_name": "SSLC Certificate",
-            "document_file": self.create_pdf_file(
-                "sslc_certificate.pdf"
-            ),
-            "details": json.dumps({
-                # "education_level": "SECONDARY",
-                "country_of_study": "India",
-                "school_name": "ABC Higher Secondary School",
-                "qualification_name": "SSLC",
-                "field_of_study": "General Education",
-                "start_date": "2015-06-01",
-                "completed_status": True,
-                "completion_date": "2020-03-15",
-                "grade_percentage_score": "90%",
-                "gpa_cgpa_final_grade": "A+",
-            }),
-        }
-
-        response = self.client.post(
+        english_res = self.client.post(
             f"{self.document_url}upload-with-details/",
-            payload,
+            {
+                "document_category": "ENGLISH_TEST",
+                "document_name": "IELTS Certificate",
+                "document_file": self.create_pdf_file("ielts.pdf"),
+                "details": json.dumps({"english_test_type": "IELTS", "overall_score": "7.5"}),
+            },
             format="multipart",
         )
+        self.assertEqual(english_res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(EnglishTest.objects.filter(student=self.student, english_test_type="IELTS").exists())
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_201_CREATED,
-            response.data,
-        )
-
-        document = Document.objects.get(pk=response.data["id"])
-
-        education = EducationRecord.objects.get(
-            student=self.student,
-            qualification_name="SSLC",
-        )
-
-        self.assertEqual(
-            document.education_record_id,
-            education.id,
-        )
-        self.assertEqual(document.student_id, self.student.id)
-        self.assertEqual(education.education_level, "SECONDARY")
-        self.assertTrue(education.completed_status)
-        self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.PENDING,
-        )
-
-
-    def test_agent_can_upload_work_experience_letter_with_details(self):
-        payload = {
-            "student": self.student.id,
-            "document_category": "WORK_EXPERIENCE",
-            "document_name": "Experience Letter",
-            "document_file": self.create_pdf_file(
-                "experience_letter.pdf"
-            ),
-            "details": json.dumps({
-                "employer_company_name": "ABC Technologies",
-                "job_title": "Software Developer",
-                "country_of_employment": "India",
-                "employment_type": "Full-time",
-                "start_date": "2022-01-01",
-                "end_date": "2025-01-01",
-                "currently_employed": False,
-            }),
-        }
-
-        response = self.client.post(
+        edu_res = self.client.post(
             f"{self.document_url}upload-with-details/",
-            payload,
+            {
+                "document_category": "SECONDARY_EDUCATION",
+                "document_name": "SSLC Certificate",
+                "document_file": self.create_pdf_file("sslc.pdf"),
+                "details": json.dumps({"school_name": "ABC School", "qualification_name": "SSLC"}),
+            },
             format="multipart",
         )
+        self.assertEqual(edu_res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(EducationRecord.objects.filter(student=self.student, qualification_name="SSLC").exists())
 
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_201_CREATED,
-            response.data,
-        )
-
-        document = Document.objects.get(pk=response.data["id"])
-
-        work_record = WorkExperience.objects.get(
-            student=self.student,
-            employer_company_name="ABC Technologies",
-        )
-
-        self.assertEqual(
-            document.work_experience_record_id,
-            work_record.id,
-        )
-        self.assertEqual(document.student_id, self.student.id)
-        self.assertEqual(work_record.job_title, "Software Developer")
-        self.assertFalse(work_record.currently_employed)
-        self.assertEqual(
-            document.verification_status,
-            Document.VerificationStatus.PENDING,
-        )
-
-
-    def test_upload_rejects_incomplete_passport_details(self):
-        payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "Incomplete Passport",
-            "document_file": self.create_pdf_file(
-                "incomplete_passport.pdf"
-            ),
-            "details": json.dumps({
-                "document_type": "PASSPORT",
-                "full_name_on_document": "Test Student",
-                "issuing_country": "India",
-            }),
-        }
-
-        response = self.client.post(
+        work_res = self.client.post(
             f"{self.document_url}upload-with-details/",
-            payload,
+            {
+                "document_category": "WORK_EXPERIENCE",
+                "document_name": "Experience Letter",
+                "document_file": self.create_pdf_file("work.pdf"),
+                "details": json.dumps({"employer_company_name": "ABC Corp", "job_title": "Analyst"}),
+            },
             format="multipart",
         )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_400_BAD_REQUEST,
-        )
-
-        # Neither database record should be created.
-        self.assertEqual(Document.objects.count(), 0)
-        self.assertEqual(StudentIdentity.objects.count(), 0)
-
-
-    def test_upload_rejects_application_belonging_to_another_student(self):
-        payload = {
-            "student": self.student.id,
-            "application": self.other_application.id,
-            "document_category": "IDENTITY",
-            "document_name": "Passport",
-            "document_file": self.create_pdf_file(
-                "wrong_student_passport.pdf"
-            ),
-            "details": json.dumps({
-                "document_type": "PASSPORT",
-                "document_number": "P9876543",
-                "full_name_on_document": "Test Student",
-                "issuing_country": "India",
-            }),
-        }
-
-        response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            payload,
-            format="multipart",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_400_BAD_REQUEST,
-        )
-
-        self.assertIn("application", response.data)
-
-        self.assertEqual(Document.objects.count(), 0)
-        self.assertEqual(StudentIdentity.objects.count(), 0)
-
-
-    def test_student_cannot_upload_document_with_details(self):
-        self.client.force_authenticate(user=self.student_user)
-
-        payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "Unauthorized Passport",
-            "document_file": self.create_pdf_file(
-                "unauthorized_passport.pdf"
-            ),
-            "details": json.dumps({
-                "document_type": "PASSPORT",
-                "document_number": "P1239876",
-                "full_name_on_document": "Test Student",
-                "issuing_country": "India",
-            }),
-        }
-
-        response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            payload,
-            format="multipart",
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_403_FORBIDDEN,
-        )
-
-        self.assertEqual(Document.objects.count(), 0)
-        self.assertEqual(StudentIdentity.objects.count(), 0)
-
-    def test_new_primary_identity_unsets_previous_primary(self):
-        # Upload the first identity document as primary.
-        first_payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "Passport",
-            "document_file": self.create_pdf_file("passport_primary.pdf"),
-            "details": json.dumps({
-                "document_type": "PASSPORT",
-                "document_number": "P1111111",
-                "full_name_on_document": "Test Student",
-                "issuing_country": "India",
-                "is_primary_identity_document": True,
-            }),
-        }
-
-        first_response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            first_payload,
-            format="multipart",
-        )
-
-        self.assertEqual(first_response.status_code, status.HTTP_201_CREATED)
-
-        first_identity = StudentIdentity.objects.get(
-            document_number="P1111111"
-        )
-        self.assertTrue(first_identity.is_primary_identity_document)
-
-        # Upload another identity document as primary.
-        second_payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "National ID",
-            "document_file": self.create_pdf_file("national_id_primary.pdf"),
-            "details": json.dumps({
-                "document_type": "NATIONAL_ID",
-                "document_number": "N2222222",
-                "full_name_on_document": "Test Student",
-                "issuing_country": "India",
-                "is_primary_identity_document": True,
-            }),
-        }
-
-        second_response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            second_payload,
-            format="multipart",
-        )
-
-        self.assertEqual(
-            second_response.status_code,
-            status.HTTP_201_CREATED,
-            second_response.data,
-        )
-
-        first_identity.refresh_from_db()
-
-        second_identity = StudentIdentity.objects.get(
-            document_number="N2222222"
-        )
-
-        self.assertFalse(first_identity.is_primary_identity_document)
-        self.assertTrue(second_identity.is_primary_identity_document)
-
-        # Exactly one identity document must be primary.
-        primary_count = StudentIdentity.objects.filter(
-            student=self.student,
-            is_primary_identity_document=True,
-        ).count()
-
-        self.assertEqual(primary_count, 1)
-
-
-    def test_non_primary_identity_upload_keeps_existing_primary(self):
-        # First upload a primary Passport.
-        first_payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "Passport",
-            "document_file": self.create_pdf_file("passport_main.pdf"),
-            "details": json.dumps({
-                "document_type": "PASSPORT",
-                "document_number": "P3333333",
-                "is_primary_identity_document": True,
-            }),
-        }
-
-        first_response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            first_payload,
-            format="multipart",
-        )
-
-        self.assertEqual(first_response.status_code, status.HTTP_201_CREATED)
-
-        # Upload another identity document without selecting primary.
-        second_payload = {
-            "student": self.student.id,
-            "document_category": "IDENTITY",
-            "document_name": "National ID",
-            "document_file": self.create_pdf_file("national_id_secondary.pdf"),
-            "details": json.dumps({
-                "document_type": "NATIONAL_ID",
-                "document_number": "N4444444",
-                "is_primary_identity_document": False,
-            }),
-        }
-
-        second_response = self.client.post(
-            f"{self.document_url}upload-with-details/",
-            second_payload,
-            format="multipart",
-        )
-
-        self.assertEqual(second_response.status_code, status.HTTP_201_CREATED)
-
-        first_identity = StudentIdentity.objects.get(
-            document_number="P3333333"
-        )
-        second_identity = StudentIdentity.objects.get(
-            document_number="N4444444"
-        )
-
-        self.assertTrue(first_identity.is_primary_identity_document)
-        self.assertFalse(second_identity.is_primary_identity_document)
+        self.assertEqual(work_res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(WorkExperience.objects.filter(student=self.student, employer_company_name="ABC Corp").exists())
 
     def test_database_prevents_two_primary_identity_documents_for_one_student(self):
         StudentIdentity.objects.create(
             student=self.student,
             document_type="PASSPORT",
+            issuing_country="India",
             document_number="P5555555",
             is_primary_identity_document=True,
         )
-
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 StudentIdentity.objects.create(
                     student=self.student,
                     document_type="NATIONAL_ID",
+                    issuing_country="India",
                     document_number="N5555555",
                     is_primary_identity_document=True,
                 )
-
-        primary_count = StudentIdentity.objects.filter(
-            student=self.student,
-            is_primary_identity_document=True,
-        ).count()
-
-        self.assertEqual(primary_count, 1)

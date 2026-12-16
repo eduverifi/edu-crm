@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -189,9 +189,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
     }
   }, [])
 
-  useEffect(() => {
-    loadAll()
-  }, [loadAll])
+  const hasLoadedRef = useRef(false)
 
   useEffect(() => {
     setActionError('')
@@ -201,7 +199,14 @@ export default function UniversityPortalPage({ section = 'overview' }) {
     setEditingDeptId(null)
     setShowCourseForm(false)
     setEditingCourseId(null)
-  }, [section])
+
+    if (!hasLoadedRef.current) {
+      hasLoadedRef.current = true
+      loadAll()
+    } else {
+      loadAll({ silent: true })
+    }
+  }, [section, loadAll])
 
   const filteredDepartments = useMemo(() => {
     const query = deptSearch.trim().toLowerCase()

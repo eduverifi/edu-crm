@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '../../../context/useAuth'
@@ -6,11 +7,21 @@ import { signOut } from '../../../services/authService'
 function AdminSidebar() {
   const { user, refresh } = useAuth()
   const navigate = useNavigate()
+  const [signingOut, setSigningOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
 
   async function handleSignOut() {
-    await signOut()
-    await refresh()
-    navigate('/login', { replace: true })
+    setLogoutError('')
+    setSigningOut(true)
+    try {
+      await signOut()
+      await refresh({ silent: true })
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setLogoutError(error.message)
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
@@ -43,11 +54,11 @@ function AdminSidebar() {
         </NavLink>
 
         <NavLink
-          to="/admin/agents"
+          to="/admin/agencies"
           className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}
         >
-          <span className="menu-icon">👤</span>
-          Agents
+          <span className="menu-icon">🏢</span>
+          Agencies
         </NavLink>
       </div>
 
@@ -63,18 +74,25 @@ function AdminSidebar() {
           </div>
         </div>
 
+        {logoutError && (
+          <p style={{ color: '#ffd4d4', fontSize: '12px', margin: 0 }} role="alert">
+            {logoutError}
+          </p>
+        )}
+
         <button
           type="button"
+          disabled={signingOut}
           onClick={handleSignOut}
           className="admin-nav-link"
           style={{
             background: 'rgba(255,255,255,0.12)',
             border: 0,
-            cursor: 'pointer',
+            cursor: signingOut ? 'wait' : 'pointer',
             marginBottom: 0,
           }}
         >
-          Sign out
+          {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
       </div>
     </aside>

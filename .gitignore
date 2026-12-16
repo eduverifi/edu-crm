@@ -278,3 +278,11 @@ educonnect/media/
 # Protected document uploads
 protected_media/
 educonnect/media/
+
+# Local SQLite database
+db.sqlite3
+db.sqlite3-*
+
+# Keep built React SPA tracked so PythonAnywhere does not need Node.js
+!frontend/dist/
+!frontend/dist/**

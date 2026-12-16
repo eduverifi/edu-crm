@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, FileCheck2, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { Download, FileCheck2, Lock, Plus, Search, Trash2, Upload } from 'lucide-react'
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../context/useAuth'
-import { getApplications } from '../services/applicationService'
 import {
   deleteDocument,
   getDocumentDownloadUrl,
@@ -13,7 +12,6 @@ import {
   uploadDocumentWithDetails,
   verifyDocument,
 } from '../services/documentService'
-
 import { getStudents } from '../services/studentService'
 
 const CATEGORIES = [
@@ -28,7 +26,6 @@ const CATEGORIES = [
 ]
 
 const categoryLabel = Object.fromEntries(CATEGORIES)
-
 
 const DOCUMENT_DETAIL_FIELDS = {
   IDENTITY: [
@@ -50,7 +47,6 @@ const DOCUMENT_DETAIL_FIELDS = {
     { key: 'date_of_birth_on_document', label: 'Date of birth on document', type: 'date' },
     { key: 'document_issue_date', label: 'Issue date', type: 'date' },
     { key: 'document_expiry_date', label: 'Expiry date', type: 'date' },
-    // { key: 'is_primary_identity_document', label: 'Primary identity document', type: 'checkbox' },
   ],
 
   ENGLISH_TEST: [
@@ -129,7 +125,6 @@ const DOCUMENT_DETAIL_FIELDS = {
   ],
 }
 
-
 function formatBytes(bytes) {
   if (!bytes) return '—'
   if (bytes < 1024) return `${bytes} B`
@@ -137,23 +132,26 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+const EDITABLE_APPLICATION_STATUSES = new Set(['draft', 'ready', 'more_info'])
+
 export default function DocumentsPage() {
   const { role } = useAuth()
-  const isAgent = role === 'AGENT'
+  const isStudent = role === 'STUDENT'
+  const isAgency = role === 'AGENT'
+  const canUploadOrEdit = isStudent || isAgency
 
   const [documents, setDocuments] = useState([])
   const [students, setStudents] = useState([])
-  const [applications, setApplications] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
 
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState(isAgency ? 'PENDING' : 'ALL')
 
   const [showUpload, setShowUpload] = useState(false)
   const [studentId, setStudentId] = useState('')
-  const [applicationId, setApplicationId] = useState('')
   const [category, setCategory] = useState('IDENTITY')
   const [details, setDetails] = useState({})
   const [documentName, setDocumentName] = useState('')
@@ -161,19 +159,19 @@ export default function DocumentsPage() {
   const [file, setFile] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [busyId, setBusyId] = useState(null)
+  const [rejectDocId, setRejectDocId] = useState(null)
+  const [rejectComment, setRejectComment] = useState('')
 
   const loadAll = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
     setError('')
     try {
-      const [docs, studentList, appList] = await Promise.all([
+      const [docs, studentList] = await Promise.all([
         getDocuments(),
-        isAgent ? getStudents() : Promise.resolve([]),
-        isAgent ? getApplications() : Promise.resolve([]),
+        isAgency ? getStudents() : Promise.resolve([]),
       ])
       setDocuments(docs)
       setStudents(studentList)
-      setApplications(appList)
     } catch (requestError) {
       if (silent) {
         setActionError(requestError.message)
@@ -183,21 +181,17 @@ export default function DocumentsPage() {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [isAgent])
+  }, [isAgency])
 
   useEffect(() => {
     loadAll()
   }, [loadAll])
 
-  const studentApplications = useMemo(() => {
-    if (!studentId) return []
-    return applications.filter((app) => String(app.student) === String(studentId))
-  }, [applications, studentId])
-
   const filteredDocuments = useMemo(() => {
     const query = search.trim().toLowerCase()
     return documents.filter((doc) => {
       const matchesCategory = categoryFilter === 'ALL' || doc.document_category === categoryFilter
+      const matchesStatus = statusFilter === 'ALL' || doc.verification_status === statusFilter
       const matchesQuery =
         !query ||
         [doc.document_name, doc.original_filename, doc.student_name, doc.application_number]
@@ -205,9 +199,9 @@ export default function DocumentsPage() {
           .join(' ')
           .toLowerCase()
           .includes(query)
-      return matchesCategory && matchesQuery
+      return matchesCategory && matchesStatus && matchesQuery
     })
-  }, [documents, search, categoryFilter])
+  }, [documents, search, categoryFilter, statusFilter])
 
   async function handleUpload(event) {
     event.preventDefault()
@@ -218,8 +212,7 @@ export default function DocumentsPage() {
     setUploading(true)
     setActionError('')
     const formData = new FormData()
-    formData.append('student', studentId)
-    if (applicationId) formData.append('application', applicationId)
+    if (isAgency) formData.append('student', studentId)
     formData.append('document_category', category)
     formData.append('document_name', documentName.trim())
     if (expiryDate) formData.append('expiry_date', expiryDate)
@@ -229,7 +222,6 @@ export default function DocumentsPage() {
     try {
       await uploadDocumentWithDetails(formData)
       setStudentId('')
-      setApplicationId('')
       setCategory('IDENTITY')
       setDetails({})
       setDocumentName('')
@@ -263,6 +255,33 @@ export default function DocumentsPage() {
     setActionError('')
     try {
       await verifyDocument(docId, { verification_status: status })
+      if (rejectDocId === docId) {
+        setRejectDocId(null)
+        setRejectComment('')
+      }
+      await loadAll({ silent: true })
+    } catch (requestError) {
+      setActionError(requestError.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleRejectSubmit(event, docId) {
+    event.preventDefault()
+    if (rejectComment.trim().length < 5) {
+      setActionError('Please enter a rejection reason (at least 5 characters).')
+      return
+    }
+    setBusyId(`verify-${docId}`)
+    setActionError('')
+    try {
+      await verifyDocument(docId, {
+        verification_status: 'REJECTED',
+        review_comments: rejectComment.trim(),
+      })
+      setRejectDocId(null)
+      setRejectComment('')
       await loadAll({ silent: true })
     } catch (requestError) {
       setActionError(requestError.message)
@@ -292,14 +311,16 @@ export default function DocumentsPage() {
       <section className="page-heading">
         <div>
           <p className="eyebrow">DOCUMENT MANAGEMENT</p>
-          <h1>Documents</h1>
+          <h1>{isAgency ? 'Document Verification Queue' : 'Documents'}</h1>
           <p className="muted-copy">
-            {isAgent
-              ? 'Upload student documents (PDF, JPG, PNG up to 10 MB), verify, and attach them to applications.'
-              : 'View and download documents uploaded for your profile and applications.'}
+            {isStudent
+              ? 'Upload your documents (PDF, JPG, PNG up to 10 MB). Linked agencies verify them before you attach and submit.'
+              : isAgency
+                ? 'Review, verify, or reject documents uploaded by your linked students.'
+                : 'View and download documents attached to visible applications.'}
           </p>
         </div>
-        {isAgent && (
+        {canUploadOrEdit && (
           <button
             className="primary-button"
             type="button"
@@ -315,31 +336,30 @@ export default function DocumentsPage() {
 
       {actionError && <div className="inline-error" role="alert">{actionError}</div>}
 
-      {isAgent && showUpload && (
+      {canUploadOrEdit && showUpload && (
         <form className="panel student-form form-container" onSubmit={handleUpload}>
           <div className="panel-heading">
-            <h2>Upload Student Document</h2>
+            <h2>Upload Document</h2>
           </div>
           <div className="form-grid">
-            <label className="form-field" htmlFor="doc-student">
-              <span>Student *</span>
-              <select
-                id="doc-student"
-                required
-                value={studentId}
-                onChange={(e) => {
-                  setStudentId(e.target.value)
-                  setApplicationId('')
-                }}
-              >
-                <option value="">Choose student</option>
-                {students.map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {[student.first_name, student.last_name].filter(Boolean).join(' ')} (#{student.id})
-                  </option>
-                ))}
-              </select>
-            </label>
+            {isAgency && (
+              <label className="form-field" htmlFor="doc-student">
+                <span>Linked Student *</span>
+                <select
+                  id="doc-student"
+                  required
+                  value={studentId}
+                  onChange={(e) => setStudentId(e.target.value)}
+                >
+                  <option value="">Choose linked student</option>
+                  {students.map((student) => (
+                    <option key={student.id} value={student.id}>
+                      {[student.first_name, student.last_name].filter(Boolean).join(' ')} (#{student.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <label className="form-field" htmlFor="doc-category">
               <span>Category *</span>
@@ -357,6 +377,7 @@ export default function DocumentsPage() {
                 ))}
               </select>
             </label>
+
             {DOCUMENT_DETAIL_FIELDS[category] ? (
               <section style={{ gridColumn: '1 / -1' }}>
                 <div className="form-section-heading">
@@ -446,7 +467,6 @@ export default function DocumentsPage() {
               </p>
             )}
 
-
             <label className="form-field" htmlFor="doc-name">
               <span>Document Name *</span>
               <input
@@ -456,23 +476,6 @@ export default function DocumentsPage() {
                 value={documentName}
                 onChange={(e) => setDocumentName(e.target.value)}
               />
-            </label>
-
-            <label className="form-field" htmlFor="doc-application">
-              <span>Attach to Application (optional)</span>
-              <select
-                id="doc-application"
-                disabled={!studentId}
-                value={applicationId}
-                onChange={(e) => setApplicationId(e.target.value)}
-              >
-                <option value="">Not attached yet</option>
-                {studentApplications.map((app) => (
-                  <option key={app.id} value={app.id}>
-                    {app.application_number} — {app.course_name || 'Course'}
-                  </option>
-                ))}
-              </select>
             </label>
 
             <label className="form-field" htmlFor="doc-expiry">
@@ -496,34 +499,33 @@ export default function DocumentsPage() {
               />
             </label>
 
-              {category === 'IDENTITY' && (
-                <label
-                  className="form-field"
-                  htmlFor="primary-identity-document"
-                  style={{
-                    gridColumn: '1 / -1',
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: '10px',
-                  }}
-                >
-                  <input
-                    id="primary-identity-document"
-                    type="checkbox"
-                    checked={Boolean(details.is_primary_identity_document)}
-                    onChange={(event) =>
-                      setDetails((current) => ({
-                        ...current,
-                        is_primary_identity_document: event.target.checked,
-                      }))
-                    }
-                    style={{ width: 'auto' }}
-                  />
-                  <span>Make this the student's primary identity document</span>
-                </label>
-              )}
-
+            {category === 'IDENTITY' && (
+              <label
+                className="form-field"
+                htmlFor="primary-identity-document"
+                style={{
+                  gridColumn: '1 / -1',
+                  display: 'flex',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <input
+                  id="primary-identity-document"
+                  type="checkbox"
+                  checked={Boolean(details.is_primary_identity_document)}
+                  onChange={(event) =>
+                    setDetails((current) => ({
+                      ...current,
+                      is_primary_identity_document: event.target.checked,
+                    }))
+                  }
+                  style={{ width: 'auto' }}
+                />
+                <span>Make this the student's primary identity document</span>
+              </label>
+            )}
           </div>
           <div className="form-actions">
             <button
@@ -562,6 +564,17 @@ export default function DocumentsPage() {
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+          <select
+            aria-label="Filter by verification status"
+            className="toolbar-select"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ALL">All statuses</option>
+            <option value="PENDING">Pending verification</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
           <span className="result-count">{filteredDocuments.length} records</span>
         </div>
 
@@ -580,7 +593,13 @@ export default function DocumentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredDocuments.map((doc) => (
+                {filteredDocuments.map((doc) => {
+                  const isLockedByApplication = Boolean(
+                    doc.application &&
+                      doc.application_status &&
+                      !EDITABLE_APPLICATION_STATUSES.has(doc.application_status),
+                  )
+                  return (
                   <tr key={doc.id}>
                     <td>
                       <span className="application-cell">
@@ -593,11 +612,41 @@ export default function DocumentsPage() {
                     </td>
                     <td>{categoryLabel[doc.document_category] || doc.document_category}</td>
                     <td>{doc.student_name || (doc.student ? `Student #${doc.student}` : '—')}</td>
-                    <td>{doc.application_number || '—'}</td>
-                    <td>{formatBytes(doc.file_size)}</td>
-                    <td><StatusBadge status={doc.verification_status?.toLowerCase()} /></td>
                     <td>
-                      <div className="table-actions" style={{ gap: '8px' }}>
+                      {doc.application_number || '—'}
+                      {isLockedByApplication && (
+                        <div
+                          style={{
+                            fontSize: '11px',
+                            color: '#475569',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            marginTop: '3px',
+                          }}
+                          title="Locked while attached to a submitted or reviewed application"
+                        >
+                          <Lock size={12} /> Locked ({doc.application_status.replaceAll('_', ' ')})
+                        </div>
+                      )}
+                    </td>
+                    <td>{formatBytes(doc.file_size)}</td>
+                    <td>
+                      <StatusBadge status={doc.verification_status?.toLowerCase()} />
+                      {(doc.verified_by_name || doc.verified_by_agency_name) && (
+                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                          By: {doc.verified_by_agency_name || doc.verified_by_name || 'Agency'}
+                          {doc.verified_by_agency_name && doc.verified_by_name ? ` (${doc.verified_by_name})` : ''}
+                        </div>
+                      )}
+                      {doc.review_comments && (
+                        <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '2px' }}>
+                          Note: {doc.review_comments}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="table-actions" style={{ gap: '8px', flexWrap: 'wrap' }}>
                         <a
                           className="secondary-button compact-button"
                           href={getDocumentDownloadUrl(doc.id)}
@@ -606,7 +655,7 @@ export default function DocumentsPage() {
                         >
                           <Download size={14} /> Download
                         </a>
-                        {isAgent && (
+                        {canUploadOrEdit && !isLockedByApplication && (
                           <>
                             <label
                               className="secondary-button compact-button"
@@ -624,16 +673,6 @@ export default function DocumentsPage() {
                                 }}
                               />
                             </label>
-                            {doc.verification_status !== 'VERIFIED' && (
-                              <button
-                                type="button"
-                                className="secondary-button compact-button"
-                                disabled={busyId === `verify-${doc.id}`}
-                                onClick={() => handleVerify(doc.id, 'VERIFIED')}
-                              >
-                                Verify
-                              </button>
-                            )}
                             <button
                               type="button"
                               className="secondary-button compact-button"
@@ -645,10 +684,72 @@ export default function DocumentsPage() {
                             </button>
                           </>
                         )}
+                        {isAgency && !isLockedByApplication && (
+                          <>
+                            {doc.verification_status !== 'VERIFIED' && (
+                              <button
+                                type="button"
+                                className="secondary-button compact-button"
+                                disabled={busyId === `verify-${doc.id}`}
+                                onClick={() => handleVerify(doc.id, 'VERIFIED')}
+                              >
+                                Verify
+                              </button>
+                            )}
+                            {doc.verification_status !== 'REJECTED' && (
+                              <button
+                                type="button"
+                                className="secondary-button compact-button"
+                                disabled={busyId === `verify-${doc.id}`}
+                                onClick={() => {
+                                  setRejectDocId(doc.id)
+                                  setRejectComment('')
+                                  setActionError('')
+                                }}
+                              >
+                                Reject
+                              </button>
+                            )}
+                          </>
+                        )}
                       </div>
+                      {isAgency && !isLockedByApplication && rejectDocId === doc.id && (
+                        <form
+                          onSubmit={(e) => handleRejectSubmit(e, doc.id)}
+                          style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}
+                        >
+                          <input
+                            aria-label={`Rejection reason for ${doc.document_name}`}
+                            required
+                            minLength={5}
+                            placeholder="Rejection reason (min 5 chars)"
+                            value={rejectComment}
+                            onChange={(e) => setRejectComment(e.target.value)}
+                            style={{ flex: '1 1 180px' }}
+                          />
+                          <button
+                            type="submit"
+                            className="primary-button compact-button"
+                            disabled={busyId === `verify-${doc.id}`}
+                          >
+                            {busyId === `verify-${doc.id}` ? 'Saving…' : 'Confirm Reject'}
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => {
+                              setRejectDocId(null)
+                              setRejectComment('')
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -657,10 +758,10 @@ export default function DocumentsPage() {
             title={documents.length ? 'No matching documents' : 'No documents uploaded yet'}
             description={
               documents.length
-                ? 'Try clearing your search or category filter.'
-                : isAgent
-                  ? 'Upload your first student document using the button above.'
-                  : 'No documents have been uploaded for your profile yet.'
+                ? 'Try clearing your search, category, or status filter.'
+                : isStudent
+                  ? 'Upload your first document using the button above.'
+                  : 'No documents are available for your account yet.'
             }
           />
         )}

@@ -15,10 +15,10 @@ export function createAdminUniversity(data) {
   })
 }
 
-export function setUniversityStatus(id, status) {
+export function setUniversityStatus(id, status, reason = '') {
   return apiRequest(`admin/universities/${encodeURIComponent(id)}/set-status/`, {
     method: 'POST',
-    body: { status },
+    body: { status, reason },
   })
 }
 
@@ -29,20 +29,24 @@ export function resetUniversityPassword(id, newPassword) {
   })
 }
 
-export async function getAdminAgents() {
-  return normalizeList(await apiRequest('admin/agents/'))
+export async function getAdminAgencies() {
+  return normalizeList(await apiRequest('admin/agencies/'))
 }
 
-export function createAdminAgent(data) {
-  return apiRequest('admin/agents/', {
+export function createAdminAgency(data) {
+  return apiRequest('admin/agencies/', {
     method: 'POST',
     body: data,
   })
 }
 
-export function setAgentActive(id, isActive) {
-  return apiRequest(`admin/agents/${encodeURIComponent(id)}/`, {
+export function setAgencyActive(id, isActive, reason = '') {
+  return apiRequest(`admin/agencies/${encodeURIComponent(id)}/`, {
     method: 'PATCH',
-    body: { is_active: isActive },
+    body: { is_active: isActive, reason },
   })
 }
+
+export const getAdminAgents = getAdminAgencies
+export const createAdminAgent = createAdminAgency
+export const setAgentActive = setAgencyActive

@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Edit3, Mail, MapPin, Phone } from 'lucide-react'
+import { ArrowLeft, Download, Edit3, Mail, MapPin, Phone } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
+import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../context/useAuth'
-import { ErrorState, EmptyState, LoadingState } from '../components/Feedback'
-import { getRelatedStudentRecords, getStudent } from '../services/studentService'
+import { getDocumentDownloadUrl, getDocuments } from '../services/documentService'
+import {
+  getMyProfile,
+  getRelatedStudentRecords,
+  getStudent,
+} from '../services/studentService'
 
 const details = [
   ['Personal information', ['title', 'first_name', 'middle_name', 'last_name', 'date_of_birth', 'gender', 'nationality', 'country_of_birth', 'place_of_birth', 'has_taken_english_test']],
@@ -47,12 +53,10 @@ const labels = {
 
 const relatedSections = [
   ['identity_documents', 'Identity documents', [
-    ['document_type', 'Type'], ['document_number', 'Number'],
-    ['full_name_on_document', 'Name on document'], ['issuing_country', 'Issuing country'],
+    ['document_type', 'Type'], ['issuing_country', 'Issuing country'],
+    ['document_number', 'Number'], ['full_name_on_document', 'Name on document'],
     ['date_of_birth_on_document', 'Document birth date'], ['document_issue_date', 'Issue date'],
     ['document_expiry_date', 'Expiry'], ['is_primary_identity_document', 'Primary document'],
-    ['verification_status', 'Status'], ['verified_by', 'Verified by'],
-    ['verification_date', 'Verification date'], ['verification_remarks', 'Verification remarks'],
   ]],
   ['english_tests', 'English tests', [
     ['english_test_type', 'Test'], ['test_date', 'Date'],
@@ -122,45 +126,50 @@ function RelatedSection({ title, records, fields }) {
 export default function StudentProfilePage() {
   const { id } = useParams()
   const { role, profile } = useAuth()
-  const studentId = role === 'STUDENT' ? profile?.id : id
-  const [student, setStudent] = useState(role === 'STUDENT' ? profile : null)
+  const isStudent = role === 'STUDENT'
+  const isAgency = role === 'AGENT'
+  const studentId = isStudent ? profile?.id : id
+  const [student, setStudent] = useState(isStudent ? profile : null)
   const [related, setRelated] = useState({})
+  const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
-    if (!studentId) {
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!studentId && !isStudent) {
       setLoading(false)
       return
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     setError('')
     try {
-      const [profileData, relatedData] = await Promise.all([
-        role === 'STUDENT' ? Promise.resolve(profile) : getStudent(studentId),
-        getRelatedStudentRecords(studentId),
+      const profileData = isStudent ? await getMyProfile() : await getStudent(studentId)
+      const resolvedId = profileData?.id || studentId
+      const [relatedData, docList] = await Promise.all([
+        resolvedId ? getRelatedStudentRecords(resolvedId) : Promise.resolve({}),
+        resolvedId ? getDocuments({ student: resolvedId }) : Promise.resolve([]),
       ])
       setStudent(profileData)
       setRelated(relatedData)
+      setDocuments(docList)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
-  }, [studentId, role, profile])
+  }, [studentId, isStudent])
 
   useEffect(() => {
     load()
   }, [load])
 
   if (loading) return <LoadingState label="Loading student profile…" />
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error) return <ErrorState message={error} onRetry={() => load()} />
   if (!student) {
     return (
       <EmptyState
         title="No linked student profile"
         description="There is no Student profile linked to this account yet."
-        action={role === 'AGENT' && <Link className="primary-button" to="/students/new">Register student</Link>}
       />
     )
   }
@@ -169,7 +178,9 @@ export default function StudentProfilePage() {
 
   return (
     <div className="page-stack">
-      {role === 'AGENT' && <Link className="back-link" to="/students"><ArrowLeft size={16} /> Back to students</Link>}
+      {isAgency && <Link className="back-link" to="/students"><ArrowLeft size={16} /> Back to my students</Link>}
+      {role === 'UNIVERSITY' && <Link className="back-link" to="/applications"><ArrowLeft size={16} /> Back to applications</Link>}
+
       <section className="profile-hero panel">
         <div className="large-avatar">{student.first_name?.slice(0, 1) || 'S'}</div>
         <div className="profile-hero-copy">
@@ -181,9 +192,12 @@ export default function StudentProfilePage() {
             {student.country && <span><MapPin size={15} />{student.country}</span>}
           </div>
         </div>
-        {role === 'AGENT' && (
-          <Link className="secondary-button profile-edit" to={`/students/${student.id}/edit`}>
-            <Edit3 size={16} /> Edit profile
+        {(isStudent || isAgency) && (
+          <Link
+            className="primary-button profile-edit"
+            to={isStudent ? '/profile/edit' : `/students/${student.id}/edit`}
+          >
+            <Edit3 size={16} /> Edit profile & records
           </Link>
         )}
       </section>
@@ -194,7 +208,60 @@ export default function StudentProfilePage() {
       {relatedSections.map(([key, title, fields]) => (
         <RelatedSection key={key} title={title} records={related[key] || []} fields={fields} />
       ))}
-      <p className="data-note">Identity, test, education and work sections display records returned by their respective APIs. File uploads and application links are not provided by those APIs.</p>
+
+      <section className="panel profile-section">
+        <div className="panel-heading">
+          <div>
+            <h2>Student Documents</h2>
+            <p>{documents.length} uploaded file(s)</p>
+          </div>
+          {(isStudent || isAgency) && (
+            <Link className="secondary-button compact-button" to="/documents">
+              Manage documents
+            </Link>
+          )}
+        </div>
+        {documents.length ? (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Category</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {documents.map((doc) => (
+                  <tr key={doc.id}>
+                    <td>
+                      <strong>{doc.document_name}</strong>
+                      <div style={{ fontSize: '11px', color: '#78859a' }}>
+                        {doc.original_filename || 'File'}
+                      </div>
+                    </td>
+                    <td>{doc.document_category}</td>
+                    <td><StatusBadge status={doc.verification_status?.toLowerCase()} /></td>
+                    <td>
+                      <a
+                        className="secondary-button compact-button"
+                        href={getDocumentDownloadUrl(doc.id)}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        <Download size={14} /> Download
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="section-empty">No documents available for this student.</p>
+        )}
+      </section>
     </div>
   )
 }

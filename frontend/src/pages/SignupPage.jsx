@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, UserRoundPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { getRoleHome } from '../App'
 import { LoadingState } from '../components/Feedback'
@@ -11,10 +11,12 @@ import UnsupportedRolePage from './UnsupportedRolePage'
 export default function SignupPage() {
   const { loading, role, refresh } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [details, setDetails] = useState({
     first_name: '',
     last_name: '',
     email: '',
+    invite_code: (searchParams.get('code') || searchParams.get('agency') || '').trim().toUpperCase(),
     password1: '',
     password2: '',
   })
@@ -37,7 +39,6 @@ export default function SignupPage() {
     const { name, value } = event.target
     setDetails((current) => ({ ...current, [name]: value }))
   }
-
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
@@ -46,8 +47,8 @@ export default function SignupPage() {
     try {
       const response = await signUp(details)
       if (response.authenticated) {
-        await refresh()
-        navigate('/dashboard', { replace: true })
+        const identity = await refresh({ silent: true })
+        navigate(getRoleHome(identity?.role || 'STUDENT'), { replace: true })
         return
       }
       setSuccess(response)
@@ -138,6 +139,19 @@ export default function SignupPage() {
                 />
                 {fieldErrors.email?.[0] && (
                   <small className="auth-field-error">{fieldErrors.email[0]}</small>
+                )}
+              </label>
+              <label className="form-field" htmlFor="signup-invite-code">
+                <span>Agency invite code (optional)</span>
+                <input
+                  id="signup-invite-code"
+                  name="invite_code"
+                  onChange={updateField}
+                  placeholder="e.g. AGY7K4M2"
+                  value={details.invite_code}
+                />
+                {fieldErrors.invite_code?.[0] && (
+                  <small className="auth-field-error">{fieldErrors.invite_code[0]}</small>
                 )}
               </label>
               <label className="form-field" htmlFor="signup-password">

@@ -1,6 +1,14 @@
 
+import re
+
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
+
+
+def normalize_identity_number(value: str) -> str:
+    """Normalize passport/identity numbers (uppercase, no whitespace) for duplicate detection."""
+    return re.sub(r"\s+", "", (value or "")).upper()
 
 
 class Student(models.Model):
@@ -93,6 +101,13 @@ class Student(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("email_address"),
+                condition=~models.Q(email_address=""),
+                name="uniq_student_email_ci",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}".strip()
@@ -150,7 +165,19 @@ class StudentIdentity(models.Model):
                 ),
                 name="uniq_primary_identity_per_student",
             ),
+            models.UniqueConstraint(
+                Lower("document_type"),
+                Lower("issuing_country"),
+                Lower("document_number"),
+                name="uniq_identity_type_country_number_ci",
+            ),
         ]
+
+    def save(self, *args, **kwargs):
+        self.document_type = (self.document_type or "").strip().upper()
+        self.issuing_country = (self.issuing_country or "").strip()
+        self.document_number = normalize_identity_number(self.document_number)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.document_type} - {self.student}"
@@ -291,3 +318,52 @@ class WorkExperience(models.Model):
 
     def __str__(self):
         return f"{self.job_title} - {self.student}"
+
+
+class StudentAgencyLink(models.Model):
+    """Stores student-consented links to advisory agencies (AGENT users)."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        REVOKED = "REVOKED", "Revoked"
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        related_name="agency_links",
+    )
+    agency = models.ForeignKey(
+        "agencies.Agency",
+        on_delete=models.CASCADE,
+        related_name="student_links",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    allow_submit_on_behalf = models.BooleanField(default=False)
+    initiated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="initiated_agency_links",
+    )
+    responded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "agency"],
+                name="uniq_student_agency_link",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.student} <-> {self.agency} ({self.status})"

@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from educonnect.applications.models import Application
 from educonnect.students.models import Student
+from educonnect.students.permissions import is_approved_linked_agency
 
 from educonnect.students.serializers import (
     EducationRecordSerializer,
@@ -15,6 +16,8 @@ from educonnect.students.serializers import (
 )
 
 from .models import Document
+
+EDITABLE_APPLICATION_STATUSES = {"draft", "ready", "more_info"}
 
 
 class DocumentSerializer(serializers.ModelSerializer):
@@ -29,9 +32,20 @@ class DocumentSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     student_name = serializers.SerializerMethodField()
+    verified_by_name = serializers.SerializerMethodField()
+    verified_by_agency_name = serializers.CharField(
+        source="verified_by_agency.name",
+        read_only=True,
+        default="",
+    )
     application_number = serializers.CharField(
         source="application.application_number",
         read_only=True,
+    )
+    application_status = serializers.CharField(
+        source="application.application_status",
+        read_only=True,
+        default="",
     )
     download_url = serializers.SerializerMethodField()
 
@@ -43,6 +57,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             "student_name",
             "application",
             "application_number",
+            "application_status",
             "document_category",
             "document_name",
             "document_file",
@@ -53,6 +68,9 @@ class DocumentSerializer(serializers.ModelSerializer):
             "expiry_date",
             "verification_status",
             "verified_by",
+            "verified_by_name",
+            "verified_by_agency",
+            "verified_by_agency_name",
             "verification_date",
             "review_comments",
             "created_at",
@@ -62,12 +80,16 @@ class DocumentSerializer(serializers.ModelSerializer):
             "id",
             "student_name",
             "application_number",
+            "application_status",
             "original_filename",
             "download_url",
             "uploaded_at",
             "file_size",
             "verification_status",
             "verified_by",
+            "verified_by_name",
+            "verified_by_agency",
+            "verified_by_agency_name",
             "verification_date",
             "review_comments",
             "created_at",
@@ -79,17 +101,77 @@ class DocumentSerializer(serializers.ModelSerializer):
             return ""
         return f"{obj.student.first_name} {obj.student.last_name}".strip()
 
+    def get_verified_by_name(self, obj):
+        if not obj.verified_by:
+            return ""
+        return (obj.verified_by.name or obj.verified_by.email or "").strip()
+
     def get_download_url(self, obj):
         return f"/api/documents/{obj.pk}/download/"
 
     def validate(self, attrs):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user and user.is_authenticated and user.role == "STUDENT":
+            student_profile = Student.objects.filter(user=user).first()
+            if not student_profile:
+                raise serializers.ValidationError(
+                    {"student": "No Student profile is linked to your account."},
+                )
+            requested_student = attrs.get("student")
+            if requested_student and requested_student.id != student_profile.id:
+                raise serializers.ValidationError(
+                    {"student": "You can only manage documents for your own profile."},
+                )
+            attrs["student"] = student_profile
+
         student = attrs.get("student", getattr(self.instance, "student", None))
+        if user and user.is_authenticated and user.role == "AGENT":
+            if not student or not is_approved_linked_agency(user, student):
+                raise serializers.ValidationError(
+                    {"student": "You can only manage documents for approved linked students."},
+                )
+
         application = attrs.get("application", getattr(self.instance, "application", None))
+        current_application = getattr(self.instance, "application", None)
+
+        if (
+            current_application is not None
+            and current_application.application_status not in EDITABLE_APPLICATION_STATUSES
+        ):
+            raise serializers.ValidationError(
+                {
+                    "detail": (
+                        "Documents attached to a submitted, under_review, accepted, or rejected "
+                        "application cannot be modified."
+                    ),
+                },
+            )
 
         if application and student and application.student_id != student.id:
             raise serializers.ValidationError(
                 {"application": "Selected application does not belong to this student."},
             )
+
+        is_attaching = "application" in attrs and application is not None and application != current_application
+        if is_attaching:
+            if application.application_status not in EDITABLE_APPLICATION_STATUSES:
+                raise serializers.ValidationError(
+                    {
+                        "application": (
+                            "Documents can only be attached to applications in "
+                            "draft, ready, or more_info status."
+                        ),
+                    },
+                )
+            if (
+                self.instance is not None
+                and self.instance.verification_status == Document.VerificationStatus.REJECTED
+                and "document_file" not in attrs
+            ):
+                raise serializers.ValidationError(
+                    {"application": "Rejected documents cannot be attached. Replace the file first."},
+                )
 
         if application and not student:
             attrs["student"] = application.student
@@ -101,10 +183,12 @@ class DocumentSerializer(serializers.ModelSerializer):
         old_file = instance.document_file
         if new_file:
             validated_data["original_filename"] = os.path.basename(new_file.name)
-            # Reset verification when file is replaced
+            # Reset verification and stale rejection comments when file is replaced
             instance.verification_status = Document.VerificationStatus.PENDING
             instance.verified_by = None
+            instance.verified_by_agency = None
             instance.verification_date = None
+            instance.review_comments = ""
 
         updated = super().update(instance, validated_data)
 
@@ -130,6 +214,29 @@ class DocumentVerificationSerializer(serializers.ModelSerializer):
             "review_comments",
         ]
 
+    def validate(self, attrs):
+        status_val = attrs.get("verification_status")
+        if status_val not in {
+            Document.VerificationStatus.VERIFIED,
+            Document.VerificationStatus.REJECTED,
+        }:
+            raise serializers.ValidationError(
+                {"verification_status": "Verification status must be VERIFIED or REJECTED."},
+            )
+
+        comments = attrs.get(
+            "review_comments",
+            getattr(self.instance, "review_comments", ""),
+        )
+        cleaned_comments = (comments or "").strip()
+        if "review_comments" in attrs:
+            attrs["review_comments"] = cleaned_comments
+
+        if status_val == Document.VerificationStatus.REJECTED and len(cleaned_comments) < 5:
+            raise serializers.ValidationError(
+                {"review_comments": "Please provide a clear rejection reason (at least 5 characters)."},
+            )
+        return attrs
 
 
 class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
@@ -139,6 +246,8 @@ class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
 
     student = serializers.PrimaryKeyRelatedField(
         queryset=Student.objects.all(),
+        required=False,
+        allow_null=True,
     )
     application = serializers.PrimaryKeyRelatedField(
         queryset=Application.objects.all(),
@@ -204,16 +313,45 @@ class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        student = attrs["student"]
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user and user.is_authenticated and user.role == "STUDENT":
+            student_profile = Student.objects.filter(user=user).first()
+            if not student_profile:
+                raise serializers.ValidationError(
+                    {"student": "No Student profile is linked to your account."},
+                )
+            requested_student = attrs.get("student")
+            if requested_student and requested_student.id != student_profile.id:
+                raise serializers.ValidationError(
+                    {"student": "You can only upload documents for your own profile."},
+                )
+            attrs["student"] = student_profile
+
+        student = attrs.get("student")
+        if not student:
+            raise serializers.ValidationError({"student": "Student is required."})
+        if user and user.is_authenticated and user.role == "AGENT":
+            if not is_approved_linked_agency(user, student):
+                raise serializers.ValidationError(
+                    {"student": "You can only upload documents for approved linked students."},
+                )
         application = attrs.get("application")
         category = attrs["document_category"]
         details = attrs.get("details", {})
 
-        # Make sure the selected application belongs to the student.
-        if application and application.student_id != student.id:
-            raise serializers.ValidationError({
-                "application": "Selected application does not belong to this student."
-            })
+        if application is not None:
+            if application.student_id != student.id:
+                raise serializers.ValidationError({
+                    "application": "Selected application does not belong to this student."
+                })
+            if application.application_status not in EDITABLE_APPLICATION_STATUSES:
+                raise serializers.ValidationError({
+                    "application": (
+                        "Documents can only be attached to applications in "
+                        "draft, ready, or more_info status."
+                    ),
+                })
 
         configuration = self.DETAILS_CONFIG.get(category)
 

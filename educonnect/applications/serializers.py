@@ -1,14 +1,23 @@
 from rest_framework import serializers
 
+from educonnect.agencies.models import get_user_agency
 from educonnect.courses.models import Course
-from educonnect.students.models import Student
+from educonnect.departments.models import Department
+from educonnect.students.models import Student, StudentAgencyLink
 from educonnect.universities.models import University
 
+from .duplicates import find_cross_profile_duplicate
 from .models import Application, ApplicationStatusHistory
 
 
 class ApplicationStatusHistorySerializer(serializers.ModelSerializer):
-    changed_by_email = serializers.EmailField(source="changed_by.email", read_only=True)
+    changed_by_name = serializers.SerializerMethodField()
+    changed_by_role = serializers.CharField(source="changed_by.role", read_only=True, default="")
+    changed_by_agency_name = serializers.CharField(
+        source="changed_by_agency.name",
+        read_only=True,
+        default="",
+    )
 
     class Meta:
         model = ApplicationStatusHistory
@@ -18,35 +27,78 @@ class ApplicationStatusHistorySerializer(serializers.ModelSerializer):
             "previous_status",
             "new_status",
             "changed_by",
-            "changed_by_email",
+            "changed_by_name",
+            "changed_by_role",
+            "changed_by_agency",
+            "changed_by_agency_name",
             "remarks",
             "changed_at",
         ]
-        read_only_fields = ["id", "changed_by", "changed_by_email", "changed_at"]
+        read_only_fields = fields
+
+    def get_changed_by_name(self, obj):
+        if not obj.changed_by:
+            return "System"
+        return obj.changed_by.name or obj.changed_by.email
+
+
+class ApplicationStatusUpdateSerializer(serializers.Serializer):
+    new_status = serializers.ChoiceField(choices=[choice for choice, _ in Application.STATUS_CHOICES])
+    remarks = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
-    student = serializers.PrimaryKeyRelatedField(queryset=Student.objects.all())
-    university = serializers.PrimaryKeyRelatedField(queryset=University.objects.all())
-    course = serializers.PrimaryKeyRelatedField(queryset=Course.objects.select_related("department"))
-
+    student = serializers.PrimaryKeyRelatedField(
+        queryset=Student.objects.all(),
+        required=False,
+        allow_null=True,
+    )
     student_name = serializers.SerializerMethodField()
-    university_name = serializers.CharField(source="university.name", read_only=True)
-    course_name = serializers.CharField(source="course.course_name", read_only=True)
-    department_name = serializers.CharField(source="course.department.name", read_only=True)
-    status_history = ApplicationStatusHistorySerializer(many=True, read_only=True)
+    student_email = serializers.SerializerMethodField()
+    university_name = serializers.CharField(source="university.name", read_only=True, default="")
+    course_name = serializers.CharField(source="course.course_name", read_only=True, default="")
+    department_name = serializers.CharField(
+        source="course.department.name",
+        read_only=True,
+        default="",
+    )
+    created_by_name = serializers.SerializerMethodField()
+    agency_name = serializers.CharField(source="agency.name", read_only=True, default="")
+    channel = serializers.SerializerMethodField()
+    submit_requested_by_name = serializers.SerializerMethodField()
+    submit_confirmed_by_name = serializers.SerializerMethodField()
+    possible_duplicate = serializers.SerializerMethodField()
+    duplicate_signals = serializers.SerializerMethodField()
+    student_has_linked_agency = serializers.SerializerMethodField()
 
     class Meta:
         model = Application
+        validators = []
         fields = [
             "id",
             "student",
             "student_name",
+            "student_email",
             "university",
             "university_name",
             "course",
             "course_name",
             "department_name",
+            "created_by",
+            "created_by_name",
+            "agency",
+            "agency_name",
+            "channel",
+            "awaiting_student_confirmation",
+            "submit_requested_by",
+            "submit_requested_by_name",
+            "submit_requested_at",
+            "submit_confirmed_by",
+            "submit_confirmed_by_name",
+            "submit_confirmed_at",
+            "possible_duplicate",
+            "duplicate_signals",
+            "student_has_linked_agency",
             "application_number",
             "intake",
             "application_status",
@@ -56,61 +108,216 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "notes",
             "created_at",
             "updated_at",
-            "status_history",
         ]
         read_only_fields = [
             "id",
-            "student_name",
-            "university_name",
-            "course_name",
-            "department_name",
+            "created_by",
+            "created_by_name",
+            "agency",
+            "agency_name",
+            "channel",
+            "awaiting_student_confirmation",
+            "submit_requested_by",
+            "submit_requested_by_name",
+            "submit_requested_at",
+            "submit_confirmed_by",
+            "submit_confirmed_by_name",
+            "submit_confirmed_at",
+            "possible_duplicate",
+            "duplicate_signals",
+            "student_has_linked_agency",
+            "application_number",
+            "submission_date",
             "created_at",
             "updated_at",
-            "status_history",
         ]
 
     def get_student_name(self, obj):
         if not obj.student:
             return ""
-        return f"{obj.student.first_name} {obj.student.last_name}".strip()
+        full_name = f"{obj.student.first_name} {obj.student.last_name}".strip()
+        return full_name or obj.student.email_address or f"Student #{obj.student.id}"
+
+    def get_student_email(self, obj):
+        if not obj.student:
+            return ""
+        return obj.student.email_address or (obj.student.user.email if obj.student.user_id else "")
+
+    def _display_user(self, user):
+        if not user:
+            return ""
+        return user.name or user.email
+
+    def get_created_by_name(self, obj):
+        return self._display_user(obj.created_by)
+
+    def get_submit_requested_by_name(self, obj):
+        return self._display_user(obj.submit_requested_by)
+
+    def get_submit_confirmed_by_name(self, obj):
+        return self._display_user(obj.submit_confirmed_by)
+
+    def get_channel(self, obj):
+        if obj.agency:
+            return f"Agency: {obj.agency.name}"
+        return "Direct (Student)"
+
+    def get_duplicate_signals(self, obj):
+        signals_map = self.context.get("duplicate_signals_map") or {}
+        return signals_map.get(obj.id, [])
+
+    def get_possible_duplicate(self, obj):
+        return bool(self.get_duplicate_signals(obj))
+
+    def get_student_has_linked_agency(self, obj):
+        if not obj.student:
+            return False
+        return obj.student.agency_links.filter(status=StudentAgencyLink.Status.APPROVED).exists()
+
+    def _resolve_actor_student(self, user, provided_student):
+        if user.role == "STUDENT":
+            own_student = Student.objects.filter(user=user).first()
+            if not own_student:
+                raise serializers.ValidationError(
+                    {"student": "No student profile found for your account."},
+                )
+            if provided_student and provided_student.id != own_student.id:
+                raise serializers.ValidationError(
+                    {"student": "You can only create or manage your own applications."},
+                )
+            return own_student, None
+
+        if user.role == "AGENT":
+            agency = get_user_agency(user)
+            if not agency:
+                raise serializers.ValidationError(
+                    {"detail": "No active agency membership found for your account."},
+                )
+            if not provided_student:
+                raise serializers.ValidationError({"student": "This field is required."})
+            is_linked = StudentAgencyLink.objects.filter(
+                student=provided_student,
+                agency=agency,
+                status=StudentAgencyLink.Status.APPROVED,
+            ).exists()
+            if not is_linked:
+                raise serializers.ValidationError(
+                    {"student": "You can only act for students linked to your agency."},
+                )
+            return provided_student, agency
+
+        raise serializers.ValidationError(
+            {"detail": "Your role cannot create or modify applications."},
+        )
 
     def validate(self, attrs):
-        student = attrs.get("student", getattr(self.instance, "student", None))
-        university = attrs.get("university", getattr(self.instance, "university", None))
-        course = attrs.get("course", getattr(self.instance, "course", None))
-        intake = attrs.get("intake", getattr(self.instance, "intake", None))
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        is_create = self.instance is None
 
-        if university and university.status != University.Status.ACTIVE:
+        if user and user.is_authenticated:
+            if is_create:
+                student, actor_agency = self._resolve_actor_student(user, attrs.get("student"))
+                attrs["student"] = student
+            else:
+                if "student" in attrs and attrs["student"] != self.instance.student:
+                    raise serializers.ValidationError(
+                        {"student": "Cannot change the student of an existing application."},
+                    )
+                student = self.instance.student
+                actor_agency = get_user_agency(user) if user.role == "AGENT" else None
+
+            if user.role == "STUDENT":
+                attrs["submission_method"] = "PORTAL"
+                attrs["external_reference"] = ""
+        else:
+            student = attrs.get("student") or (self.instance.student if self.instance else None)
+            actor_agency = None
+
+        university = attrs.get("university") or (self.instance.university if self.instance else None)
+        course = attrs.get("course") or (self.instance.course if self.instance else None)
+        intake = (attrs.get("intake") if "intake" in attrs else (self.instance.intake if self.instance else "")).strip()
+
+        if "intake" in attrs or is_create:
+            if not intake:
+                raise serializers.ValidationError({"intake": "Intake is required."})
+            attrs["intake"] = intake
+
+        if not university:
+            raise serializers.ValidationError({"university": "University is required."})
+        if not course:
+            raise serializers.ValidationError({"course": "Course is required."})
+
+        if course.department.university_id != university.id:
             raise serializers.ValidationError(
-                {"university": "Selected university is not active."},
+                {"course": "Selected course does not belong to the chosen university."},
             )
 
-        if course and university and course.department.university_id != university.id:
-            raise serializers.ValidationError(
-                {"course": "Selected course does not belong to the selected university."},
-            )
-
-        if course and course.status != Course.Status.ACTIVE:
-            raise serializers.ValidationError(
-                {"course": "Selected course is not active."},
-            )
-
-        if student and course and intake:
-            duplicates = Application.objects.filter(
-                student=student,
-                course=course,
-                intake__iexact=intake.strip(),
-            )
-            if self.instance:
-                duplicates = duplicates.exclude(pk=self.instance.pk)
-            if duplicates.exists():
+        if is_create or "university" in attrs or "course" in attrs:
+            if (
+                university.status != University.Status.ACTIVE
+                or course.department.status != Department.Status.ACTIVE
+                or course.status != Course.Status.ACTIVE
+            ):
                 raise serializers.ValidationError(
-                    "An application already exists for this student, course, and intake.",
+                    {"course": "Selected university, department, or course must be ACTIVE."},
                 )
 
+        if is_create:
+            if not student.identity_documents.filter(is_primary_identity_document=True).exists():
+                raise serializers.ValidationError(
+                    {"detail": "A primary identity document must be recorded before creating an application."},
+                )
+            if "application_status" in attrs and attrs["application_status"] != "draft":
+                raise serializers.ValidationError(
+                    {"application_status": "New applications must start as draft."},
+                )
+            attrs["application_status"] = "draft"
+
+        exclude_pk = self.instance.pk if self.instance else None
+
+        # Layer 1 duplicate check: unique(student, course, intake) across all channels
+        existing_same_student = (
+            Application.objects.filter(
+                student=student,
+                course=course,
+                intake__iexact=intake,
+            )
+            .exclude(pk=exclude_pk)
+            .first()
+        )
+        if existing_same_student:
+            error_payload = {
+                "detail": "This student already has an application for this course and intake.",
+            }
+            if user and user.is_authenticated:
+                if user.role == "STUDENT" and student.user_id == user.id:
+                    error_payload["existing_application_id"] = existing_same_student.id
+                elif user.role == "AGENT" and actor_agency:
+                    is_linked = StudentAgencyLink.objects.filter(
+                        student=student,
+                        agency=actor_agency,
+                        status=StudentAgencyLink.Status.APPROVED,
+                    ).exists()
+                    if is_linked:
+                        error_payload["existing_application_id"] = existing_same_student.id
+            raise serializers.ValidationError(error_payload)
+
+        # Layer 2 duplicate check: matching primary identity or email on another Student profile
+        cross_profile_dup = find_cross_profile_duplicate(
+            student,
+            course,
+            intake,
+            exclude_app_id=exclude_pk,
+        )
+        if cross_profile_dup:
+            raise serializers.ValidationError(
+                {
+                    "detail": (
+                        "An application already exists for this applicant identity or email, "
+                        "course, and intake."
+                    ),
+                },
+            )
+
         return attrs
-
-
-class ApplicationStatusUpdateSerializer(serializers.Serializer):
-    new_status = serializers.ChoiceField(choices=Application.STATUS_CHOICES)
-    remarks = serializers.CharField(required=False, allow_blank=True, default="")

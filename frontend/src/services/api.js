@@ -1,3 +1,4 @@
+
 import axios from 'axios'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/'
@@ -11,28 +12,45 @@ export class ApiError extends Error {
   }
 }
 
+// Get the CSRF token from Django
 async function csrfToken(base) {
   try {
     const response = await axios.get(`${base}csrf/`, {
       params: { _: Date.now() },
-      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      headers: {
+        Accept: 'application/json',
+        'Cache-Control': 'no-cache',
+      },
       withCredentials: true,
     })
-    if (typeof response.data?.csrfToken !== 'string' || !response.data.csrfToken) {
-      throw new ApiError('The CSRF endpoint returned no token.', response.status, response.data)
+
+    if (
+      typeof response.data?.csrfToken !== 'string' ||
+      !response.data.csrfToken
+    ) {
+      throw new ApiError(
+        'The CSRF endpoint returned no token.',
+        response.status,
+        response.data,
+      )
     }
+
     return response.data.csrfToken
   } catch (error) {
     if (error instanceof ApiError) throw error
+
     const payload = error.response?.data
     const status = error.response?.status
+
     if (status) {
       throw new ApiError(responseMessage(payload, status), status, payload)
     }
+
     throw error
   }
 }
 
+// Extract a readable error message from Django responses
 function responseMessage(payload, status) {
   if (typeof payload === 'string') {
     if (payload.trim().startsWith('<')) {
@@ -40,9 +58,14 @@ function responseMessage(payload, status) {
         ? 'Security check (CSRF) failed or access was denied. Refresh the page and try again.'
         : `Server returned an unexpected error (${status}).`
     }
+
     return payload
   }
-  if (payload?.detail) return payload.detail
+
+  if (payload?.detail) {
+    return Array.isArray(payload.detail) ? payload.detail.join(' ') : payload.detail
+  }
+
   if (payload && typeof payload === 'object') {
     return Object.entries(payload)
       .map(([field, messages]) => {
@@ -54,51 +77,84 @@ function responseMessage(payload, status) {
               .filter(Boolean)
               .join(' ')
           : messages
+
         return `${field}: ${detail}`
       })
       .join(' ')
   }
+
   return `Request failed (${status}).`
 }
 
+// Common API request function
 export async function apiRequest(path, options = {}) {
-  const method = options.method || 'GET'
-  const base = API_BASE_URL.endsWith('/') ? API_BASE_URL : `${API_BASE_URL}/`
-  const headers = { Accept: 'application/json', ...(options.headers || {}) }
+  const method = (options.method || 'GET').toUpperCase()
 
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  const base = API_BASE_URL.endsWith('/')
+    ? API_BASE_URL
+    : `${API_BASE_URL}/`
+
+  const headers = {
+    Accept: 'application/json',
+    'Cache-Control': 'no-cache',
+    Pragma: 'no-cache',
+    ...(options.headers || {}),
+  }
+
+  const isFormData =
+    typeof FormData !== 'undefined' && options.body instanceof FormData
+
   if (options.body !== undefined && !isFormData) {
     headers['Content-Type'] = 'application/json'
   }
 
-  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method.toUpperCase())) {
+  // Add CSRF token for unsafe HTTP methods
+  if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
     headers['X-CSRFToken'] = await csrfToken(base)
   }
 
   const endpoint = path.replace(/^\/+/, '')
+  const params =
+    method === 'GET'
+      ? { ...(options.params || {}), _: Date.now() }
+      : options.params
+
   try {
     const response = await axios.request({
       url: `${base}${endpoint}`,
       method,
       headers,
+      params,
       withCredentials: true,
       data: options.body,
     })
+
     return response.data
   } catch (error) {
     if (axios.isAxiosError(error)) {
       const payload = error.response?.data
       const status = error.response?.status
+
       if (status) {
         throw new ApiError(responseMessage(payload, status), status, payload)
       }
     }
+
     throw error
   }
 }
 
+// Handle Django REST Framework list responses
 export function normalizeList(payload) {
-  if (Array.isArray(payload)) return payload
-  if (Array.isArray(payload?.results)) return payload.results
-  throw new TypeError('Expected a list response from the EduConnect API.')
+  if (Array.isArray(payload)) {
+    return payload
+  }
+
+  if (Array.isArray(payload?.results)) {
+    return payload.results
+  }
+
+  throw new TypeError(
+    'Expected a list response from the EduConnect API.',
+  )
 }

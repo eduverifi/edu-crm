@@ -1,16 +1,18 @@
 
 from rest_framework.routers import DefaultRouter
 from .views import (
-    StudentViewSet,
-    StudentIdentityViewSet,
-    EnglishTestViewSet,
     EducationRecordViewSet,
+    EnglishTestViewSet,
+    StudentAgencyLinkViewSet,
+    StudentIdentityViewSet,
+    StudentViewSet,
     WorkExperienceViewSet,
 )
 
 router = DefaultRouter()
 
 router.register("students", StudentViewSet, basename="student")
+router.register("agency-links", StudentAgencyLinkViewSet, basename="agency-link")
 router.register("identities", StudentIdentityViewSet, basename="student-identity")
 router.register("english-tests", EnglishTestViewSet, basename="english-test")
 router.register("education", EducationRecordViewSet, basename="education")

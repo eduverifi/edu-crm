@@ -66,3 +66,59 @@ export function deleteRelatedStudentRecord(collection, id) {
   if (!endpoint) throw new TypeError(`Unknown student record collection: ${collection}`)
   return apiRequest(`${endpoint}${encodeURIComponent(id)}/`, { method: 'DELETE' })
 }
+
+export async function getAvailableAgencies() {
+  return normalizeList(await apiRequest('students/available-agencies/'))
+}
+
+export async function getAgencyLinks() {
+  return normalizeList(await apiRequest('agency-links/'))
+}
+
+export function linkAgency(agencyId, allowSubmitOnBehalf = false) {
+  return apiRequest('agency-links/', {
+    method: 'POST',
+    body: {
+      agency: Number(agencyId),
+      allow_submit_on_behalf: Boolean(allowSubmitOnBehalf),
+    },
+  })
+}
+
+export function updateAgencyLinkConsent(linkId, allowSubmitOnBehalf) {
+  return apiRequest(`agency-links/${encodeURIComponent(linkId)}/`, {
+    method: 'PATCH',
+    body: { allow_submit_on_behalf: Boolean(allowSubmitOnBehalf) },
+  })
+}
+
+export function unlinkAgency(linkId) {
+  return apiRequest(`agency-links/${encodeURIComponent(linkId)}/`, {
+    method: 'DELETE',
+  })
+}
+
+export function respondToAgencyLink(linkId, action, allowSubmitOnBehalf) {
+  const body = { action }
+  if (allowSubmitOnBehalf !== undefined) {
+    body.allow_submit_on_behalf = Boolean(allowSubmitOnBehalf)
+  }
+  return apiRequest(`agency-links/${encodeURIComponent(linkId)}/respond/`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function connectAgencyByCode(inviteCode) {
+  return apiRequest('agency-links/connect-by-code/', {
+    method: 'POST',
+    body: { invite_code: inviteCode },
+  })
+}
+
+export function onboardOrLinkStudent(data) {
+  return apiRequest('students/onboard-or-link/', {
+    method: 'POST',
+    body: data,
+  })
+}

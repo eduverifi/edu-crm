@@ -12,19 +12,22 @@ export function AuthProvider({ children }) {
     error: null,
   })
 
-  const refresh = useCallback(async () => {
-    setSession((current) => ({ ...current, loading: true, error: null }))
+  const refresh = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setSession((current) => ({ ...current, loading: true, error: null }))
+    }
     try {
       const identity = await identifyCurrentRole()
       setSession({ loading: false, ...identity, error: null })
+      return identity
     } catch (error) {
+      const fallback = { role: null, profile: null, user: null }
       setSession({
         loading: false,
-        role: null,
-        profile: null,
-        user: null,
+        ...fallback,
         error: error.message,
       })
+      return fallback
     }
   }, [])
 

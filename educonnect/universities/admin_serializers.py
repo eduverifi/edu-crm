@@ -92,9 +92,10 @@ class AdminCreateUniversitySerializer(serializers.ModelSerializer):
             is_active=True,
         )
 
-        # Create university profile
+        # Create university profile as ACTIVE, matching /api/admin/universities/
         university = University.objects.create(
             user=user,
+            status=University.Status.ACTIVE,
             **validated_data,
         )
 

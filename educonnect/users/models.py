@@ -13,11 +13,11 @@ class User(AbstractUser):
     """
     Custom User model for EduConnect.
 
-    Supports Agent, Student, University and Admin roles.
+    Supports Agency, Student, University and Admin roles.
     """
 
     class Role(models.TextChoices):
-        AGENT = "AGENT", "Agent"
+        AGENT = "AGENT", "Agency"
         STUDENT = "STUDENT", "Student"
         UNIVERSITY = "UNIVERSITY", "University"
         ADMIN = "ADMIN", "Admin"
@@ -35,6 +35,15 @@ class User(AbstractUser):
     username = None  # type: ignore[assignment]
 
     email = models.EmailField(_("email address"), unique=True)
+    deactivation_reason = models.TextField(blank=True, default="")
+    deactivated_at = models.DateTimeField(null=True, blank=True)
+    deactivated_by = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deactivated_users",
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

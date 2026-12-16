@@ -1,10 +1,14 @@
-from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework.permissions import SAFE_METHODS, BasePermission
+
+from educonnect.agencies.models import get_user_agency
 
 
-class IsAgentOrReadOnlyAuthorized(BasePermission):
+class IsDocumentAuthorized(BasePermission):
     """
-    Agents and Admins can manage documents.
-    Students and active Universities can only read documents scoped to their records.
+    - STUDENT: read/download and upload/replace/delete own documents.
+    - AGENT (active Agency member): read/download and upload/replace/delete for APPROVED linked students.
+    - UNIVERSITY: read/download documents attached to visible applications only.
+    - ADMIN: no access to document records.
     """
 
     def has_permission(self, request, view):
@@ -12,22 +16,34 @@ class IsAgentOrReadOnlyAuthorized(BasePermission):
         if not user or not user.is_authenticated:
             return False
 
-        if user.is_superuser or user.role in {"AGENT", "ADMIN"}:
+        if user.role == "STUDENT":
             return True
 
-        if user.role in {"STUDENT", "UNIVERSITY"}:
+        if user.role == "AGENT":
+            return bool(get_user_agency(user))
+
+        if user.role == "UNIVERSITY":
             return request.method in SAFE_METHODS
 
         return False
 
 
-class IsAgent(BasePermission):
-    """Allow access only to authenticated agents and admins."""
+class IsStudentOrApprovedAgency(BasePermission):
+    """Allow document upload/attach/detach to STUDENT or active Agency member."""
 
     def has_permission(self, request, view):
         user = request.user
-        return bool(
-            user
-            and user.is_authenticated
-            and (user.is_superuser or user.role in {"AGENT", "ADMIN"})
-        )
+        if not user or not user.is_authenticated:
+            return False
+        if user.role == "STUDENT":
+            return True
+        if user.role == "AGENT":
+            return bool(get_user_agency(user))
+        return False
+
+
+class IsAgencyVerifier(BasePermission):
+    """Allow document verification/rejection only to active Agency members."""
+
+    def has_permission(self, request, view):
+        return bool(get_user_agency(request.user))

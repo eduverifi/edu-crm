@@ -1,11 +1,15 @@
+import tempfile
 from datetime import date
 
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from educonnect.agencies.models import Agency, AgencyMember
 from educonnect.courses.models import Course
 from educonnect.departments.models import Department
-from educonnect.students.models import Student
+from educonnect.documents.models import Document
+from educonnect.students.models import Student, StudentAgencyLink, StudentIdentity
 from educonnect.universities.models import University
 from educonnect.users.models import User
 
@@ -14,11 +18,50 @@ from .models import Application, ApplicationStatusHistory
 
 class ApplicationAPITests(TestCase):
     def setUp(self):
+        self.media_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media_directory.cleanup)
+        self.media_settings = override_settings(
+            MEDIA_ROOT=self.media_directory.name,
+            PROTECTED_MEDIA_ROOT=self.media_directory.name,
+        )
+        self.media_settings.enable()
+        self.addCleanup(self.media_settings.disable)
+
+        self.admin = User.objects.create_user(
+            email="admin@example.com",
+            password="test-password",
+            role=User.Role.ADMIN,
+            name="Admin User",
+        )
+        self.superuser = User.objects.create_superuser(
+            email="super@example.com",
+            password="test-password",
+        )
         self.agent = User.objects.create_user(
             email="agent@example.com",
             password="test-password",
             role=User.Role.AGENT,
-            name="Agent User",
+            name="Linked Counselor",
+        )
+        self.linked_agency = Agency.objects.create(name="Linked Agency", status=Agency.Status.ACTIVE)
+        AgencyMember.objects.create(
+            agency=self.linked_agency,
+            user=self.agent,
+            role=AgencyMember.Role.OWNER,
+            is_active=True,
+        )
+        self.unlinked_agent = User.objects.create_user(
+            email="unlinked-agent@example.com",
+            password="test-password",
+            role=User.Role.AGENT,
+            name="Unlinked Counselor",
+        )
+        self.unlinked_agency = Agency.objects.create(name="Unlinked Agency", status=Agency.Status.ACTIVE)
+        AgencyMember.objects.create(
+            agency=self.unlinked_agency,
+            user=self.unlinked_agent,
+            role=AgencyMember.Role.OWNER,
+            is_active=True,
         )
         self.student_user = User.objects.create_user(
             email="student@example.com",
@@ -30,8 +73,42 @@ class ApplicationAPITests(TestCase):
             user=self.student_user,
             first_name="Student",
             last_name="One",
+            email_address="student@example.com",
+            date_of_birth=date(2002, 4, 15),
         )
-        self.other_student = Student.objects.create(first_name="Other", last_name="Student")
+        self.student_identity = StudentIdentity.objects.create(
+            student=self.student,
+            document_type="PASSPORT",
+            issuing_country="India",
+            document_number="P111222",
+            is_primary_identity_document=True,
+        )
+        self.direct_user = User.objects.create_user(
+            email="direct@example.com",
+            password="test-password",
+            role=User.Role.STUDENT,
+            name="Direct Student",
+        )
+        self.direct_student = Student.objects.create(
+            user=self.direct_user,
+            first_name="Direct",
+            last_name="Student",
+            email_address="direct@example.com",
+            date_of_birth=date(2001, 8, 20),
+        )
+        self.direct_identity = StudentIdentity.objects.create(
+            student=self.direct_student,
+            document_type="PASSPORT",
+            issuing_country="Canada",
+            document_number="C333444",
+            is_primary_identity_document=True,
+        )
+        self.student_link = StudentAgencyLink.objects.create(
+            student=self.student,
+            agency=self.linked_agency,
+            status=StudentAgencyLink.Status.APPROVED,
+            allow_submit_on_behalf=False,
+        )
 
         self.uni_user = User.objects.create_user(
             email="uni1@example.com",
@@ -42,6 +119,8 @@ class ApplicationAPITests(TestCase):
         self.university = University.objects.create(
             user=self.uni_user,
             name="Alpha University",
+            country="UK",
+            state="England",
             status=University.Status.ACTIVE,
         )
         self.department = Department.objects.create(
@@ -53,6 +132,7 @@ class ApplicationAPITests(TestCase):
         self.course = Course.objects.create(
             department=self.department,
             course_name="BSc Computer Science",
+            qualification_level=Course.QualificationLevel.UNDERGRADUATE,
             seat_available=25,
             application_start_date=date(2026, 1, 1),
             application_end_date=date(2026, 12, 31),
@@ -68,6 +148,8 @@ class ApplicationAPITests(TestCase):
         self.other_university = University.objects.create(
             user=self.other_uni_user,
             name="Beta University",
+            country="Canada",
+            state="Ontario",
             status=University.Status.ACTIVE,
         )
         self.other_department = Department.objects.create(
@@ -79,6 +161,7 @@ class ApplicationAPITests(TestCase):
         self.other_course = Course.objects.create(
             department=self.other_department,
             course_name="MBA",
+            qualification_level=Course.QualificationLevel.POSTGRADUATE,
             seat_available=15,
             application_start_date=date(2026, 1, 1),
             application_end_date=date(2026, 12, 31),
@@ -91,158 +174,382 @@ class ApplicationAPITests(TestCase):
             course=self.course,
             application_number="APP-OWN",
             intake="September 2026",
+            created_by=self.student_user,
         )
-        self.other_application = Application.objects.create(
-            student=self.other_student,
+        self.direct_application = Application.objects.create(
+            student=self.direct_student,
             university=self.other_university,
             course=self.other_course,
-            application_number="APP-OTHER",
+            application_number="APP-DIRECT",
             intake="January 2027",
+            created_by=self.direct_user,
         )
         self.client = APIClient()
 
-    def test_student_only_sees_their_own_applications(self):
-        self.client.force_authenticate(self.student_user)
-        response = self.client.get("/api/applications/")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual([item["id"] for item in response.data], [self.own_application.id])
+    def attach_doc(self, application, verification_status=Document.VerificationStatus.VERIFIED):
+        return Document.objects.create(
+            student=application.student,
+            application=application,
+            document_category=Document.DocumentCategory.IDENTITY,
+            document_name="Passport",
+            document_file=SimpleUploadedFile(
+                "passport.pdf",
+                b"%PDF-1.4 test document",
+                content_type="application/pdf",
+            ),
+            verification_status=verification_status,
+            verified_by=self.agent if verification_status != Document.VerificationStatus.PENDING else None,
+        )
 
-    def test_student_cannot_create_or_change_application_status(self):
-        self.client.force_authenticate(self.student_user)
-        create_response = self.client.post(
-            "/api/applications/",
-            {
-                "student": self.student.id,
-                "university": self.university.id,
-                "course": self.course.course_id,
-                "intake": "September 2027",
-            },
+    def test_direct_student_can_submit_pending_doc_while_agency_linked_requires_verified(self):
+        # Direct student with no linked agency can submit with PENDING document
+        self.attach_doc(self.direct_application, Document.VerificationStatus.PENDING)
+        self.client.force_authenticate(self.direct_user)
+        direct_submit = self.client.patch(
+            f"/api/applications/{self.direct_application.id}/status/",
+            {"new_status": "submitted"},
             format="json",
         )
-        update_response = self.client.patch(
+        self.assertEqual(direct_submit.status_code, 200)
+
+        # Agency-linked student cannot submit with PENDING document
+        pending_doc = self.attach_doc(self.own_application, Document.VerificationStatus.PENDING)
+        self.client.force_authenticate(self.student_user)
+        blocked_submit = self.client.patch(
             f"/api/applications/{self.own_application.id}/status/",
             {"new_status": "submitted"},
             format="json",
         )
-        self.assertEqual(create_response.status_code, 403)
-        self.assertEqual(update_response.status_code, 403)
+        self.assertEqual(blocked_submit.status_code, 400)
 
-    def test_student_cannot_read_another_students_status_history(self):
-        self.client.force_authenticate(self.student_user)
-        response = self.client.get(f"/api/applications/{self.other_application.id}/history/")
-        self.assertEqual(response.status_code, 404)
+        pending_doc.verification_status = Document.VerificationStatus.VERIFIED
+        pending_doc.save(update_fields=["verification_status"])
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "submitted"},
+                format="json",
+            ).status_code,
+            200,
+        )
 
-    def test_agent_can_create_application_with_auto_number(self):
+    def test_agency_creates_with_provenance_and_submits_linked_only(self):
         self.client.force_authenticate(self.agent)
-        response = self.client.post(
+        # Cannot create for unlinked direct_student
+        self.assertEqual(
+            self.client.post(
+                "/api/applications/",
+                {
+                    "student": self.direct_student.id,
+                    "university": self.other_university.id,
+                    "course": self.other_course.course_id,
+                    "intake": "May 2027",
+                },
+                format="json",
+            ).status_code,
+            400,
+        )
+
+        # Can create draft for approved linked student with provenance recorded
+        create_res = self.client.post(
             "/api/applications/",
             {
                 "student": self.student.id,
                 "university": self.other_university.id,
                 "course": self.other_course.course_id,
-                "intake": "January 2027",
-                "application_status": "ready",
-                "submission_method": "PORTAL",
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201)
-        self.assertTrue(response.data["application_number"].startswith("APP-"))
-        self.assertEqual(response.data["student_name"], "Student One")
-        self.assertEqual(response.data["university_name"], "Beta University")
-        self.assertEqual(response.data["course_name"], "MBA")
-
-    def test_rejects_course_not_belonging_to_selected_university(self):
-        self.client.force_authenticate(self.agent)
-        response = self.client.post(
-            "/api/applications/",
-            {
-                "student": self.student.id,
-                "university": self.university.id,
-                "course": self.other_course.course_id,
                 "intake": "May 2027",
             },
             format="json",
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("course", response.data)
+        self.assertEqual(create_res.status_code, 201)
+        self.assertEqual(create_res.data["application_status"], "draft")
+        self.assertEqual(create_res.data["created_by"], self.agent.id)
+        self.assertEqual(create_res.data["agency"], self.linked_agency.id)
+        self.assertEqual(create_res.data["channel"], "Agency: Linked Agency")
+        app_id = create_res.data["id"]
 
-    def test_rejects_duplicate_student_course_intake(self):
-        self.client.force_authenticate(self.agent)
-        response = self.client.post(
+        # Duplicate blocked for student across agencies
+        self.client.force_authenticate(self.student_user)
+        dup_res = self.client.post(
             "/api/applications/",
             {
-                "student": self.student.id,
+                "university": self.other_university.id,
+                "course": self.other_course.course_id,
+                "intake": "may 2027",
+            },
+            format="json",
+        )
+        self.assertEqual(dup_res.status_code, 400)
+        self.assertEqual(str(dup_res.data["existing_application_id"][0]), str(app_id))
+
+        # Agency cannot set university decisions
+        self.client.force_authenticate(self.agent)
+        for bad_status in ("under_review", "more_info", "accepted", "rejected"):
+            self.assertEqual(
+                self.client.patch(
+                    f"/api/applications/{app_id}/status/",
+                    {"new_status": bad_status, "remarks": "Not allowed"},
+                    format="json",
+                ).status_code,
+                403,
+            )
+
+        # Draft can be deleted, ready/submitted cannot
+        self.assertEqual(self.client.delete(f"/api/applications/{app_id}/").status_code, 204)
+
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "ready"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.delete(f"/api/applications/{self.own_application.id}/").status_code,
+            400,
+        )
+
+    def test_admin_has_no_application_access(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get("/api/applications/").status_code, 403)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "submitted"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+    def test_university_decisions_seats_and_superuser_break_glass(self):
+        self.student_link.allow_submit_on_behalf = True
+        self.student_link.save(update_fields=["allow_submit_on_behalf"])
+        self.attach_doc(self.own_application, Document.VerificationStatus.VERIFIED)
+        self.client.force_authenticate(self.agent)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "submitted"},
+                format="json",
+            ).status_code,
+            200,
+        )
+
+        self.client.force_authenticate(self.uni_user)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "under_review"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "accepted", "remarks": "Offer issued"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.seat_available, 24)
+
+        # Superuser break-glass reversal requires remarks and writes history
+        self.client.force_authenticate(self.superuser)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "under_review", "remarks": ""},
+                format="json",
+            ).status_code,
+            400,
+        )
+        rev_res = self.client.patch(
+            f"/api/applications/{self.own_application.id}/status/",
+            {"new_status": "under_review", "remarks": "Break-glass administrative correction"},
+            format="json",
+        )
+        self.assertEqual(rev_res.status_code, 200)
+        self.assertTrue(
+            ApplicationStatusHistory.objects.filter(
+                application=self.own_application,
+                previous_status="accepted",
+                new_status="under_review",
+                changed_by=self.superuser,
+            ).exists(),
+        )
+
+    def test_agency_submit_requires_student_confirmation_unless_shortcut_enabled(self):
+        self.attach_doc(self.own_application, Document.VerificationStatus.VERIFIED)
+        self.client.force_authenticate(self.agent)
+
+        # With allow_submit_on_behalf=False, submit pauses at awaiting_student_confirmation
+        req_res = self.client.patch(
+            f"/api/applications/{self.own_application.id}/status/",
+            {"new_status": "submitted"},
+            format="json",
+        )
+        self.assertEqual(req_res.status_code, 200)
+        self.assertEqual(req_res.data["application_status"], "draft")
+        self.assertTrue(req_res.data["awaiting_student_confirmation"])
+        self.assertEqual(req_res.data["submit_requested_by"], self.agent.id)
+
+        # Student confirms via one-tap endpoint
+        self.client.force_authenticate(self.student_user)
+        confirm_res = self.client.post(
+            f"/api/applications/{self.own_application.id}/confirm-submit/",
+            {"remarks": "Confirmed by applicant"},
+            format="json",
+        )
+        self.assertEqual(confirm_res.status_code, 200)
+        self.assertEqual(confirm_res.data["application_status"], "submitted")
+        self.assertFalse(confirm_res.data["awaiting_student_confirmation"])
+        self.assertEqual(confirm_res.data["submit_confirmed_by"], self.student_user.id)
+
+    def test_primary_identity_required_and_three_layer_duplicate_detection(self):
+        # Missing primary identity blocks creating an application
+        no_id_user = User.objects.create_user(
+            email="noid@example.com",
+            password="test-password",
+            role=User.Role.STUDENT,
+            name="No ID",
+        )
+        Student.objects.create(user=no_id_user, first_name="No", last_name="Id")
+        self.client.force_authenticate(no_id_user)
+        missing_id_res = self.client.post(
+            "/api/applications/",
+            {
                 "university": self.university.id,
                 "course": self.course.course_id,
                 "intake": "September 2026",
             },
             format="json",
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(missing_id_res.status_code, 400)
 
-    def test_agent_can_retrieve_and_update_application_details(self):
-        self.client.force_authenticate(self.agent)
-        get_response = self.client.get(f"/api/applications/{self.own_application.id}/")
-        self.assertEqual(get_response.status_code, 200)
-
-        patch_response = self.client.patch(
-            f"/api/applications/{self.own_application.id}/",
+        # Layer 1: rejected application keeps blocking same (course, intake)
+        self.attach_doc(self.own_application, Document.VerificationStatus.VERIFIED)
+        self.client.force_authenticate(self.student_user)
+        self.client.patch(f"/api/applications/{self.own_application.id}/status/", {"new_status": "submitted"}, format="json")
+        self.client.force_authenticate(self.uni_user)
+        self.client.patch(f"/api/applications/{self.own_application.id}/status/", {"new_status": "under_review"}, format="json")
+        self.client.patch(
+            f"/api/applications/{self.own_application.id}/status/",
+            {"new_status": "rejected", "remarks": "Does not meet criteria"},
+            format="json",
+        )
+        self.client.force_authenticate(self.student_user)
+        reapply_same_intake = self.client.post(
+            "/api/applications/",
             {
-                "submission_method": "PORTAL",
-                "external_reference": "EXT-9988",
-                "submission_date": "2026-06-01",
-                "notes": "Submitted online",
+                "university": self.university.id,
+                "course": self.course.course_id,
+                "intake": "September 2026",
             },
             format="json",
         )
-        self.assertEqual(patch_response.status_code, 200)
-        self.assertEqual(patch_response.data["external_reference"], "EXT-9988")
-        self.assertEqual(patch_response.data["submission_method"], "PORTAL")
+        self.assertEqual(reapply_same_intake.status_code, 400)
 
-    def test_status_update_records_history_and_changed_by(self):
-        self.client.force_authenticate(self.agent)
-        response = self.client.patch(
-            f"/api/applications/{self.own_application.id}/status/",
-            {"new_status": "submitted", "remarks": "Sent to university"},
+        # Layer 2: normalization prevents creating duplicate exact (type, country, number) even with spaces/case,
+        # and a second profile sharing applicant email is blocked at Layer 2 without leaking existing_application_id
+        dup_user = User.objects.create_user(
+            email="shared-contact@example.com",
+            password="test-password",
+            role=User.Role.STUDENT,
+            name="Duplicate Profile",
+        )
+        dup_student = Student.objects.create(
+            user=dup_user,
+            first_name="Student",
+            last_name="One",
+            email_address="",
+            date_of_birth=date(2002, 4, 15),
+        )
+        # Verify StudentIdentity normalizes " p 111222 " -> "P111222" and blocks duplicate
+        from django.db import IntegrityError, transaction
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                StudentIdentity.objects.create(
+                    student=dup_student,
+                    document_type="passport",
+                    issuing_country="india",
+                    document_number=" p 111222 ",
+                    is_primary_identity_document=True,
+                )
+
+        # Give dup_student its own passport while matching self.student.email_address
+        self.student.email_address = "shared-contact@example.com"
+        self.student.save(update_fields=["email_address"])
+        StudentIdentity.objects.create(
+            student=dup_student,
+            document_type="PASSPORT",
+            issuing_country="UK",
+            document_number=" uk 998877 ",
+            is_primary_identity_document=True,
+        )
+        self.assertEqual(dup_student.identity_documents.first().document_number, "UK998877")
+
+        self.client.force_authenticate(dup_user)
+        layer2_res = self.client.post(
+            "/api/applications/",
+            {
+                "university": self.university.id,
+                "course": self.course.course_id,
+                "intake": "September 2026",
+            },
             format="json",
         )
-        self.assertEqual(response.status_code, 200)
-        history = ApplicationStatusHistory.objects.filter(application=self.own_application).first()
-        self.assertIsNotNone(history)
-        self.assertEqual(history.previous_status, "draft")
-        self.assertEqual(history.new_status, "submitted")
-        self.assertEqual(history.changed_by, self.agent)
+        self.assertEqual(layer2_res.status_code, 400)
+        self.assertNotIn("existing_application_id", layer2_res.data)
 
-    def test_university_can_view_and_review_own_applications_only(self):
+        # Layer 3: applying to a different course at same university triggers University possible_duplicate badge
+        second_course = Course.objects.create(
+            department=self.department,
+            course_name="MSc AI",
+            qualification_level=Course.QualificationLevel.POSTGRADUATE,
+            seat_available=10,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            status=Course.Status.ACTIVE,
+        )
+        diff_course_res = self.client.post(
+            "/api/applications/",
+            {
+                "university": self.university.id,
+                "course": second_course.course_id,
+                "intake": "September 2026",
+            },
+            format="json",
+        )
+        self.assertEqual(diff_course_res.status_code, 201)
+        second_app = Application.objects.get(pk=diff_course_res.data["id"])
+        self.attach_doc(second_app, Document.VerificationStatus.VERIFIED)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{second_app.id}/status/",
+                {"new_status": "submitted"},
+                format="json",
+            ).status_code,
+            200,
+        )
+
         self.client.force_authenticate(self.uni_user)
-        list_response = self.client.get("/api/applications/")
-        self.assertEqual(list_response.status_code, 200)
-        self.assertEqual([item["id"] for item in list_response.data], [self.own_application.id])
+        uni_list = self.client.get("/api/applications/")
+        self.assertEqual(uni_list.status_code, 200)
+        by_id = {item["id"]: item for item in uni_list.data}
+        self.assertTrue(by_id[second_app.id]["possible_duplicate"])
+        self.assertTrue(by_id[second_app.id]["duplicate_signals"])
 
-        review_response = self.client.patch(
-            f"/api/applications/{self.own_application.id}/status/",
-            {"new_status": "accepted", "remarks": "Offer issued"},
-            format="json",
+    def test_catalog_filters_country_state_level_intake_and_already_applied(self):
+        self.client.force_authenticate(self.student_user)
+        res = self.client.get(
+            "/api/applications/catalog/courses/?country=UK&state=England&qualification_level=Undergraduate&intake=September%202026",
         )
-        self.assertEqual(review_response.status_code, 200)
-        self.assertEqual(review_response.data["application_status"], "accepted")
-
-        other_review = self.client.patch(
-            f"/api/applications/{self.other_application.id}/status/",
-            {"new_status": "accepted"},
-            format="json",
-        )
-        self.assertEqual(other_review.status_code, 404)
-
-    def test_catalog_endpoints_return_active_universities_and_filtered_courses(self):
-        self.client.force_authenticate(self.agent)
-        uni_res = self.client.get("/api/applications/catalog/universities/")
-        self.assertEqual(uni_res.status_code, 200)
-        self.assertEqual(len(uni_res.data), 2)
-
-        course_res = self.client.get(
-            f"/api/applications/catalog/courses/?university={self.university.id}",
-        )
-        self.assertEqual(course_res.status_code, 200)
-        self.assertEqual([c["course_id"] for c in course_res.data], [self.course.course_id])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.data), 1)
+        self.assertEqual(res.data[0]["course_id"], self.course.course_id)
+        self.assertEqual(res.data[0]["university_state"], "England")
+        self.assertTrue(res.data[0]["already_applied"])

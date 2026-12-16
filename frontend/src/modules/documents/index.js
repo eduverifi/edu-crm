@@ -1,1 +1,0 @@
-export { default as DocumentDashboard } from "./pages/DocumentDashboard";

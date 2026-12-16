@@ -1,6 +1,7 @@
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 
 import AdminDashboard from './modules/admin/pages/AdminDashboard'
+import AgencyTeamPage from './pages/AgencyTeamPage'
 import AppShell from './components/AppShell'
 import { AuthProvider } from './context/AuthProvider'
 import { useAuth } from './context/useAuth'
@@ -16,6 +17,7 @@ import StudentProfilePage from './pages/StudentProfilePage'
 import StudentsPage from './pages/StudentsPage'
 import UniversityPortalPage from './pages/UniversityPortalPage'
 import UnsupportedRolePage from './pages/UnsupportedRolePage'
+import ApplicationReviewPage from './pages/ApplicationReviewPage'
 import './App.css'
 import './HomePage.css'
 
@@ -81,7 +83,7 @@ function HomePage() {
           </div>
 
           <div className="hero-note">
-            <span>✓</span> One platform for students, agents, universities and admins
+            <span>✓</span> One platform for students, agencies, universities and admins
           </div>
 
         </div>
@@ -108,7 +110,7 @@ function HomePage() {
           <span className="section-label">ABOUT EDUCONNECT</span>
           <h2>Everything in One Place</h2>
           <p>
-            A central platform connecting students, agents, universities and
+            A central platform connecting students, agencies, universities and
             administrators to simplify the admission process.
           </p>
         </div>
@@ -150,7 +152,7 @@ function HomePage() {
         </div>
 
         <p>
-          Connecting students, agents and universities through a simpler
+          Connecting students, agencies and universities through a simpler
           admission journey.
         </p>
 
@@ -188,6 +190,14 @@ function RoleRoute({ roles }) {
   return roles.includes(role) ? <Outlet /> : <Navigate to={getRoleHome(role)} replace />
 }
 
+function AgencyOwnerRoute() {
+  const { role, user } = useAuth()
+  if (role !== 'AGENT' || user?.agency_role !== 'OWNER') {
+    return <Navigate to={getRoleHome(role)} replace />
+  }
+  return <Outlet />
+}
+
 function WorkspaceRoutes() {
   return (
     <Routes>
@@ -201,33 +211,41 @@ function WorkspaceRoutes() {
         <Route element={<RoleRoute roles={['ADMIN']} />}>
           <Route path="/admin/dashboard" element={<AdminDashboard section="overview" />} />
           <Route path="/admin/universities" element={<AdminDashboard section="universities" />} />
-          <Route path="/admin/agents" element={<AdminDashboard section="agents" />} />
+          <Route path="/admin/agencies" element={<AdminDashboard section="agencies" />} />
+          <Route path="/admin/agents" element={<Navigate to="/admin/agencies" replace />} />
         </Route>
       </Route>
 
-      {/* Student, Agent, University share AppShell */}
+      {/* Student, Agent (Agency), University share AppShell */}
       <Route element={<ProtectedLayout />}>
         <Route element={<RoleRoute roles={['AGENT', 'STUDENT']} />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/applications/new" element={<ApplicationFormPage />} />
+          <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
+          <Route path="/applications/:id/review" element={<ApplicationReviewPage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['STUDENT']} />}>
+          <Route path="/profile" element={<StudentProfilePage />} />
+          <Route path="/profile/edit" element={<StudentFormPage />} />
         </Route>
 
         <Route element={<RoleRoute roles={['AGENT', 'STUDENT', 'UNIVERSITY']} />}>
           <Route path="/applications" element={<ApplicationsPage />} />
           <Route path="/applications/:id" element={<ApplicationDetailPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['AGENT', 'UNIVERSITY']} />}>
+          <Route path="/students/:id" element={<StudentProfilePage />} />
         </Route>
 
         <Route element={<RoleRoute roles={['AGENT']} />}>
           <Route path="/students" element={<StudentsPage />} />
-          <Route path="/students/new" element={<StudentFormPage />} />
-          <Route path="/students/:id" element={<StudentProfilePage />} />
           <Route path="/students/:id/edit" element={<StudentFormPage />} />
-          <Route path="/applications/new" element={<ApplicationFormPage />} />
-          <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
-        </Route>
-
-        <Route element={<RoleRoute roles={['STUDENT']} />}>
-          <Route path="/profile" element={<StudentProfilePage />} />
+          <Route element={<AgencyOwnerRoute />}>
+            <Route path="/agency/team" element={<AgencyTeamPage />} />
+          </Route>
         </Route>
 
         <Route element={<RoleRoute roles={['UNIVERSITY']} />}>

@@ -51,6 +51,37 @@ class Application(models.Model):
         null=True,
         blank=True,
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_applications",
+    )
+    agency = models.ForeignKey(
+        "agencies.Agency",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="applications",
+    )
+    awaiting_student_confirmation = models.BooleanField(default=False)
+    submit_requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submit_requested_applications",
+    )
+    submit_requested_at = models.DateTimeField(null=True, blank=True)
+    submit_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submit_confirmed_applications",
+    )
+    submit_confirmed_at = models.DateTimeField(null=True, blank=True)
 
     application_number = models.CharField(
         max_length=30,
@@ -106,6 +137,13 @@ class ApplicationStatusHistory(models.Model):
     new_status = models.CharField(max_length=30)
     changed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="application_status_changes",
+    )
+    changed_by_agency = models.ForeignKey(
+        "agencies.Agency",
         on_delete=models.SET_NULL,
         null=True,
         blank=True,

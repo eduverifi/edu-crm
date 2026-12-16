@@ -1,0 +1,257 @@
+import { useCallback, useEffect, useState } from 'react'
+import StatusBadge from '../components/StatusBadge'
+import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import { agencyService } from '../services/agencyService'
+
+export default function AgencyTeamPage() {
+  const [agencyInfo, setAgencyInfo] = useState(null)
+  const [members, setMembers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [formState, setFormState] = useState({
+    user_name: '',
+    user_email: '',
+    user_password: '',
+  })
+  const [creating, setCreating] = useState(false)
+
+  const [deactivatingId, setDeactivatingId] = useState(null)
+  const [deactivationReason, setDeactivationReason] = useState('')
+  const [updatingId, setUpdatingId] = useState(null)
+
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true)
+    setError('')
+    try {
+      const [meData, membersData] = await Promise.all([
+        agencyService.getAgencyMe(),
+        agencyService.getAgencyMembers(),
+      ])
+      setAgencyInfo(meData)
+      setMembers(membersData)
+    } catch (err) {
+      setError(err?.message || 'Unable to load agency team details.')
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  async function handleCreateMember(event) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    setCreating(true)
+    try {
+      await agencyService.createAgencyMember({
+        user_name: formState.user_name.trim(),
+        user_email: formState.user_email.trim(),
+        user_password: formState.user_password,
+      })
+      setFormState({ user_name: '', user_email: '', user_password: '' })
+      setNotice('Agent account created and linked to your agency.')
+      await loadData({ silent: true })
+    } catch (err) {
+      setError(err?.message || 'Failed to add agent account.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function handleToggleActive(member, nextActive, reason = '') {
+    setError('')
+    setNotice('')
+    if (!nextActive && reason.trim().length < 5) {
+      setError('Please enter a deactivation reason of at least 5 characters.')
+      return
+    }
+    setUpdatingId(member.id)
+    try {
+      await agencyService.setAgencyMemberActive(member.id, nextActive, reason.trim())
+      setDeactivatingId(null)
+      setDeactivationReason('')
+      setNotice(
+        nextActive
+          ? `${member.name || member.email} reactivated.`
+          : `${member.name || member.email} deactivated. All student links remain with your agency.`,
+      )
+      await loadData({ silent: true })
+    } catch (err) {
+      setError(err?.message || 'Failed to update agent status.')
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
+  if (loading) return <LoadingState label="Loading agency team…" />
+  if (error && !agencyInfo) return <ErrorState message={error} onRetry={() => loadData()} />
+
+  return (
+    <div className="page-stack">
+      <section className="page-heading">
+        <div>
+          <p className="eyebrow">AGENTS UNDER AGENCY</p>
+          <h1>Agents — {agencyInfo?.agency?.name || 'Your Agency'}</h1>
+          <p className="muted-copy">
+            Add or deactivate agents under {agencyInfo?.agency?.name || 'your agency'}. Student links belong to the agency so deactivating an agent never orphans any student.
+          </p>
+        </div>
+        {agencyInfo?.agency?.invite_code && (
+          <div className="feedback-card" style={{ padding: '10px 14px' }}>
+            <span>
+              Student Invite Code: <strong>{agencyInfo.agency.invite_code}</strong>
+            </span>
+          </div>
+        )}
+      </section>
+
+      {error && <div className="inline-error" role="alert">{error}</div>}
+      {notice && <div className="feedback-card" role="status"><span>{notice}</span></div>}
+
+      <form className="panel student-form" onSubmit={handleCreateMember}>
+        <div className="panel-heading">
+          <h2>Add Agent Under Agency</h2>
+        </div>
+        <div className="form-grid">
+          <label className="form-field" htmlFor="member-name">
+            <span>Full Name *</span>
+            <input
+              id="member-name"
+              type="text"
+              value={formState.user_name}
+              onChange={(e) => setFormState((prev) => ({ ...prev, user_name: e.target.value }))}
+              placeholder="e.g. Priya Nair"
+              required
+            />
+          </label>
+          <label className="form-field" htmlFor="member-email">
+            <span>Work Email *</span>
+            <input
+              id="member-email"
+              type="email"
+              value={formState.user_email}
+              onChange={(e) => setFormState((prev) => ({ ...prev, user_email: e.target.value }))}
+              placeholder="counselor@agency.com"
+              required
+            />
+          </label>
+          <label className="form-field" htmlFor="member-password">
+            <span>Initial Password *</span>
+            <input
+              id="member-password"
+              type="password"
+              minLength={8}
+              value={formState.user_password}
+              onChange={(e) => setFormState((prev) => ({ ...prev, user_password: e.target.value }))}
+              placeholder="Minimum 8 characters"
+              required
+            />
+          </label>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className="primary-button" disabled={creating}>
+            {creating ? 'Adding…' : 'Add Agent'}
+          </button>
+        </div>
+      </form>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <h2>Agents in This Agency ({members.length})</h2>
+        </div>
+        {members.length === 0 ? (
+          <EmptyState title="No team members" description="Add your first agency counselor above." />
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Notes</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((member) => (
+                  <tr key={member.id}>
+                    <td><strong>{member.name || '—'}</strong></td>
+                    <td>{member.email}</td>
+                    <td>{member.role}</td>
+                    <td>
+                      <StatusBadge status={member.is_active ? 'active' : 'inactive'} />
+                    </td>
+                    <td>{member.deactivation_reason || '—'}</td>
+                    <td>
+                      {member.role === 'OWNER' ? (
+                        <span className="muted-copy">Managed by Admin</span>
+                      ) : member.is_active ? (
+                        deactivatingId === member.id ? (
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              value={deactivationReason}
+                              onChange={(e) => setDeactivationReason(e.target.value)}
+                              placeholder="Reason (min 5 chars)"
+                              minLength={5}
+                              style={{ minWidth: '180px' }}
+                            />
+                            <button
+                              type="button"
+                              className="primary-button compact-button"
+                              disabled={updatingId === member.id}
+                              onClick={() => handleToggleActive(member, false, deactivationReason)}
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary-button compact-button"
+                              onClick={() => {
+                                setDeactivatingId(null)
+                                setDeactivationReason('')
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => {
+                              setDeactivatingId(member.id)
+                              setDeactivationReason('')
+                            }}
+                          >
+                            Deactivate
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          disabled={updatingId === member.id}
+                          onClick={() => handleToggleActive(member, true)}
+                        >
+                          Reactivate
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

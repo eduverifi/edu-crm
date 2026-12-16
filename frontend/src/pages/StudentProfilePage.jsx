@@ -197,7 +197,7 @@ export default function StudentProfilePage() {
             className="primary-button profile-edit"
             to={isStudent ? '/profile/edit' : `/students/${student.id}/edit`}
           >
-            <Edit3 size={16} /> Edit profile & records
+            <Edit3 size={16} /> Edit profile
           </Link>
         )}
       </section>

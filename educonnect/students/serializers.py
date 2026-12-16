@@ -1,4 +1,7 @@
+import re
+
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from educonnect.agencies.models import Agency, get_user_agency
@@ -171,6 +174,46 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
         return attrs
 
 
+PHONE_DIGITS_RE = re.compile(r"^\+?[\d\s().-]{7,25}$")
+PROFILE_REQUIRED_FIELDS = (
+    ("first_name", "First name is required."),
+    ("last_name", "Last name is required."),
+    ("date_of_birth", "Date of birth is required."),
+    ("gender", "Gender is required."),
+    ("nationality", "Nationality is required."),
+    ("email_address", "Email address is required."),
+    ("mobile_number", "Mobile number is required."),
+    ("correspondence_address", "Correspondence address is required."),
+    ("city", "City is required."),
+    ("country", "Country is required."),
+    ("applicant_type", "Applicant classification is required."),
+    ("citizenship_status", "Citizenship status is required."),
+    ("country_of_citizenship", "Country of citizenship is required."),
+    ("country_of_current_residence", "Current country of residence is required."),
+)
+EMERGENCY_CONTACT_FIELDS = (
+    ("emergency_contact_name", "Emergency contact name is required when adding emergency contact details."),
+    ("emergency_contact_relationship", "Relationship is required when adding emergency contact details."),
+    ("emergency_contact_phone_number", "Emergency contact phone is required when adding emergency contact details."),
+)
+
+
+def _is_blank(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _validate_phone_value(value: str, label: str) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return ""
+    digits = re.sub(r"\D", "", cleaned)
+    if not PHONE_DIGITS_RE.match(cleaned) or not 7 <= len(digits) <= 15:
+        raise serializers.ValidationError(
+            f"Enter a valid {label.lower()} (7 to 15 digits).",
+        )
+    return cleaned
+
+
 class StudentSerializer(serializers.ModelSerializer):
     linked_agencies = serializers.SerializerMethodField()
     has_linked_agency = serializers.SerializerMethodField()
@@ -194,6 +237,95 @@ class StudentSerializer(serializers.ModelSerializer):
                 )
         return cleaned
 
+    def validate_date_of_birth(self, value):
+        if value is None:
+            return value
+        today = timezone.localdate()
+        if value >= today:
+            raise serializers.ValidationError("Date of birth must be in the past.")
+        if value.year < 1900:
+            raise serializers.ValidationError("Enter a valid date of birth.")
+        return value
+
+    def validate_mobile_number(self, value):
+        return _validate_phone_value(value, "mobile number")
+
+    def validate_telephone_number(self, value):
+        return _validate_phone_value(value, "telephone number")
+
+    def validate_emergency_contact_phone_number(self, value):
+        return _validate_phone_value(value, "emergency contact phone number")
+
+    def validate(self, attrs):
+        allow_minimal = bool(self.context.get("allow_minimal_onboard"))
+        errors = {}
+
+        def merged(field_name):
+            if field_name in attrs:
+                return attrs[field_name]
+            return getattr(self.instance, field_name, None) if self.instance is not None else None
+
+        if not allow_minimal:
+            if not self.partial:
+                for field_name, message in PROFILE_REQUIRED_FIELDS:
+                    if _is_blank(merged(field_name)):
+                        errors[field_name] = message
+            else:
+                for field_name, message in PROFILE_REQUIRED_FIELDS:
+                    if field_name in attrs and _is_blank(attrs[field_name]):
+                        errors[field_name] = message
+
+        # Conditional Step 2: Emergency contact fields (required together once any is entered)
+        emergency_values = {f: merged(f) for f, _ in EMERGENCY_CONTACT_FIELDS}
+        if any(not _is_blank(v) for v in emergency_values.values()):
+            if not self.partial or any(f in attrs for f, _ in EMERGENCY_CONTACT_FIELDS):
+                for field_name, message in EMERGENCY_CONTACT_FIELDS:
+                    if _is_blank(emergency_values[field_name]):
+                        errors.setdefault(field_name, message)
+
+        # Conditional Step 3: English test & visa details
+        applicant_type = merged("applicant_type")
+        if applicant_type == Student.ApplicantType.INTERNATIONAL and merged("has_taken_english_test") is None:
+            if not allow_minimal and (not self.partial or "applicant_type" in attrs or "has_taken_english_test" in attrs):
+                errors.setdefault(
+                    "has_taken_english_test",
+                    "Please specify whether an international applicant has taken an English test.",
+                )
+
+        citizenship_status = (merged("citizenship_status") or "").strip()
+        current_visa_type = (merged("current_visa_type") or "").strip()
+        visa_grant_number = (merged("visa_grant_number") or "").strip()
+        visa_expiry_date = merged("visa_expiry_date")
+
+        visa_required = (
+            citizenship_status == "Temporary Visa Holder"
+            or bool(current_visa_type or visa_grant_number or visa_expiry_date)
+        )
+        if visa_required and (not self.partial or any(
+            k in attrs for k in ("citizenship_status", "current_visa_type", "visa_grant_number", "visa_expiry_date")
+        )):
+            if not current_visa_type:
+                errors.setdefault(
+                    "current_visa_type",
+                    "Current visa type is required when holding or entering a visa.",
+                )
+            if visa_expiry_date is None:
+                errors.setdefault(
+                    "visa_expiry_date",
+                    "Visa expiry date is required when holding or entering a visa.",
+                )
+
+        dob = merged("date_of_birth")
+        if dob and visa_expiry_date and visa_expiry_date <= dob:
+            errors.setdefault(
+                "visa_expiry_date",
+                "Visa expiry date must be after date of birth.",
+            )
+
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
     def get_linked_agencies(self, obj):
         request = self.context.get("request")
         user = getattr(request, "user", None)
@@ -214,13 +346,33 @@ class StudentSerializer(serializers.ModelSerializer):
     def get_profile_checklist(self, obj):
         has_personal = bool(
             (obj.first_name or "").strip()
+            and (obj.last_name or "").strip()
             and obj.date_of_birth is not None
+            and (obj.gender or "").strip()
             and (obj.nationality or "").strip()
         )
         has_contact = bool(
             (obj.email_address or "").strip()
             and (obj.mobile_number or "").strip()
+            and (obj.correspondence_address or "").strip()
+            and (obj.city or "").strip()
             and (obj.country or "").strip()
+        )
+        visa_ok = (
+            obj.citizenship_status != "Temporary Visa Holder"
+            or (bool((obj.current_visa_type or "").strip()) and obj.visa_expiry_date is not None)
+        )
+        english_flag_ok = (
+            obj.applicant_type != Student.ApplicantType.INTERNATIONAL
+            or obj.has_taken_english_test is not None
+        )
+        has_citizenship = bool(
+            (obj.applicant_type or "").strip()
+            and (obj.citizenship_status or "").strip()
+            and (obj.country_of_citizenship or "").strip()
+            and (obj.country_of_current_residence or "").strip()
+            and visa_ok
+            and english_flag_ok
         )
         has_identity = obj.identity_documents.filter(is_primary_identity_document=True).exists()
         has_english = obj.english_tests.exists()
@@ -228,7 +380,7 @@ class StudentSerializer(serializers.ModelSerializer):
         has_documents = obj.documents.exists()
         has_verified_document = obj.documents.filter(verification_status="VERIFIED").exists()
         return {
-            "profile": has_personal and has_contact,
+            "profile": has_personal and has_contact and has_citizenship,
             "identity": has_identity,
             "english_tests": has_english,
             "education": has_education,

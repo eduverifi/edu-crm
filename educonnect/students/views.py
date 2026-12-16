@@ -235,7 +235,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 "mobile_number": mobile_number,
                 "country": country,
             },
-            context={"request": request},
+            context={"request": request, "allow_minimal_onboard": True},
         )
         student_serializer.is_valid(raise_exception=True)
 

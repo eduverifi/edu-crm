@@ -297,3 +297,116 @@ class StudentAPIPermissionTests(TestCase):
             "/api/work-experience/",
         ):
             self.assertEqual(self.client.get(endpoint).status_code, 403)
+
+    def _valid_full_profile_payload(self):
+        return {
+            "title": "Mr",
+            "first_name": "Aarav",
+            "middle_name": "",
+            "last_name": "Menon",
+            "date_of_birth": "2002-05-14",
+            "gender": "Male",
+            "nationality": "Indian",
+            "country_of_birth": "India",
+            "place_of_birth": "Kochi",
+            "email_address": "aarav.menon@example.com",
+            "mobile_number": "+91 98765 43210",
+            "telephone_number": "",
+            "preferred_contact_method": "EMAIL",
+            "correspondence_address": "12 MG Road",
+            "city": "Kochi",
+            "state": "Kerala",
+            "postcode": "682001",
+            "country": "India",
+            "permanent_home_address": "",
+            "emergency_contact_name": "",
+            "emergency_contact_relationship": "",
+            "emergency_contact_phone_number": "",
+            "applicant_type": "DOMESTIC",
+            "citizenship_status": "Citizen",
+            "country_of_citizenship": "India",
+            "country_of_current_residence": "India",
+            "current_visa_type": "",
+            "visa_grant_number": "",
+            "visa_expiry_date": None,
+            "has_taken_english_test": None,
+        }
+
+    def test_full_profile_create_requires_mandatory_fields_and_formats(self):
+        self.client.force_authenticate(self.agency)
+        empty_res = self.client.post("/api/students/", {"first_name": "OnlyFirst"}, format="json")
+        self.assertEqual(empty_res.status_code, 400)
+        for required_field in (
+            "last_name",
+            "date_of_birth",
+            "gender",
+            "nationality",
+            "email_address",
+            "mobile_number",
+            "correspondence_address",
+            "city",
+            "country",
+            "applicant_type",
+            "citizenship_status",
+            "country_of_citizenship",
+            "country_of_current_residence",
+        ):
+            self.assertIn(required_field, empty_res.data)
+
+        bad_format_payload = self._valid_full_profile_payload()
+        bad_format_payload["date_of_birth"] = "2099-01-01"
+        bad_format_payload["mobile_number"] = "123"
+        bad_res = self.client.post("/api/students/", bad_format_payload, format="json")
+        self.assertEqual(bad_res.status_code, 400)
+        self.assertIn("date_of_birth", bad_res.data)
+        self.assertIn("mobile_number", bad_res.data)
+
+    def test_full_profile_conditional_fields_and_edit_validation(self):
+        self.client.force_authenticate(self.agency)
+
+        # Partial emergency contact triggers conditional required errors
+        partial_emergency = self._valid_full_profile_payload()
+        partial_emergency["emergency_contact_name"] = "Meera Menon"
+        em_res = self.client.post("/api/students/", partial_emergency, format="json")
+        self.assertEqual(em_res.status_code, 400)
+        self.assertIn("emergency_contact_relationship", em_res.data)
+        self.assertIn("emergency_contact_phone_number", em_res.data)
+
+        # International + Temporary Visa Holder requires has_taken_english_test & visa fields
+        intl_missing = self._valid_full_profile_payload()
+        intl_missing["applicant_type"] = "INTERNATIONAL"
+        intl_missing["citizenship_status"] = "Temporary Visa Holder"
+        intl_res = self.client.post("/api/students/", intl_missing, format="json")
+        self.assertEqual(intl_res.status_code, 400)
+        self.assertIn("has_taken_english_test", intl_res.data)
+        self.assertIn("current_visa_type", intl_res.data)
+        self.assertIn("visa_expiry_date", intl_res.data)
+
+        # Valid create succeeds and marks profile checklist complete
+        valid_payload = self._valid_full_profile_payload()
+        create_res = self.client.post("/api/students/", valid_payload, format="json")
+        self.assertEqual(create_res.status_code, 201)
+        self.assertTrue(create_res.data["profile_checklist"]["profile"])
+        student_id = create_res.data["id"]
+
+        # Full PUT edit rejecting cleared mandatory field
+        invalid_put = {**valid_payload, "city": ""}
+        put_fail = self.client.put(f"/api/students/{student_id}/", invalid_put, format="json")
+        self.assertEqual(put_fail.status_code, 400)
+        self.assertIn("city", put_fail.data)
+
+        # Valid full PUT edit succeeds with conditional international + visa details
+        valid_put = {
+            **valid_payload,
+            "applicant_type": "INTERNATIONAL",
+            "citizenship_status": "Temporary Visa Holder",
+            "current_visa_type": "Student Visa (Subclass 500)",
+            "visa_expiry_date": "2028-03-01",
+            "has_taken_english_test": True,
+            "emergency_contact_name": "Meera Menon",
+            "emergency_contact_relationship": "Mother",
+            "emergency_contact_phone_number": "+91 98765 00001",
+        }
+        put_ok = self.client.put(f"/api/students/{student_id}/", valid_put, format="json")
+        self.assertEqual(put_ok.status_code, 200)
+        self.assertTrue(put_ok.data["profile_checklist"]["profile"])

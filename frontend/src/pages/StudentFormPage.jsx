@@ -12,6 +12,15 @@ import {
   updateStudent,
 } from '../services/studentService'
 
+const citizenshipStatusOptions = [
+  ['', 'Choose citizenship status'],
+  ['Citizen', 'Citizen'],
+  ['Permanent Resident', 'Permanent Resident'],
+  ['Temporary Visa Holder', 'Temporary Visa Holder'],
+  ['International / Overseas', 'International / Overseas'],
+  ['Other', 'Other'],
+]
+
 const profileSteps = [
   {
     title: 'Personal information',
@@ -57,7 +66,7 @@ const profileSteps = [
       ['applicant_type', 'Applicant classification', 'select', true, [
         ['', 'Choose classification'], ['DOMESTIC', 'Domestic'], ['INTERNATIONAL', 'International'],
       ]],
-      ['citizenship_status', 'Citizenship status', 'text'],
+      ['citizenship_status', 'Citizenship status', 'select', true, citizenshipStatusOptions],
       ['country_of_citizenship', 'Country of citizenship', 'select', true, countryOptions],
       ['country_of_current_residence', 'Current country of residence', 'select', true, countryOptions],
       ['current_visa_type', 'Current visa type', 'text'],
@@ -73,14 +82,125 @@ const profileSteps = [
 const dateFields = new Set(['date_of_birth', 'visa_expiry_date'])
 const blankValues = Object.fromEntries(profileSteps.flatMap((step) => step.fields.map(([name]) => [name, ''])))
 const totalSteps = profileSteps.length
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const phoneRegex = /^\+?[\d\s().-]{7,25}$/
+const emergencyFieldNames = new Set([
+  'emergency_contact_name',
+  'emergency_contact_relationship',
+  'emergency_contact_phone_number',
+])
 
-function Field({ definition, value, onChange }) {
-  const [name, label, type, required, options] = definition
+function hasText(value) {
+  return Boolean(String(value ?? '').trim())
+}
+
+function isValidPhone(value) {
+  const cleaned = String(value ?? '').trim()
+  if (!cleaned) return true
+  const digits = cleaned.replace(/\D/g, '')
+  return phoneRegex.test(cleaned) && digits.length >= 7 && digits.length <= 15
+}
+
+function getConditionalRequiredSet(values) {
+  const required = new Set()
+  if (
+    hasText(values.emergency_contact_name) ||
+    hasText(values.emergency_contact_relationship) ||
+    hasText(values.emergency_contact_phone_number)
+  ) {
+    for (const field of emergencyFieldNames) required.add(field)
+  }
+  if (values.applicant_type === 'INTERNATIONAL') {
+    required.add('has_taken_english_test')
+  }
+  if (
+    values.citizenship_status === 'Temporary Visa Holder' ||
+    hasText(values.current_visa_type) ||
+    hasText(values.visa_grant_number) ||
+    hasText(values.visa_expiry_date)
+  ) {
+    required.add('current_visa_type')
+    required.add('visa_expiry_date')
+  }
+  return required
+}
+
+function validateStepFields(stepIndex, values) {
+  const stepConfig = profileSteps[stepIndex]
+  if (!stepConfig) return {}
+
+  const conditionalRequired = getConditionalRequiredSet(values)
+  const errors = {}
+
+  for (const [name, label, , baseRequired] of stepConfig.fields) {
+    const isRequired = Boolean(baseRequired) || conditionalRequired.has(name)
+    if (isRequired && !hasText(values[name])) {
+      if (emergencyFieldNames.has(name)) {
+        errors[name] = `${label} is required when adding emergency contact details.`
+      } else if (name === 'has_taken_english_test') {
+        errors[name] = 'Please specify whether an international applicant has taken an English test.'
+      } else if (name === 'current_visa_type' || name === 'visa_expiry_date') {
+        errors[name] = `${label} is required when holding or entering a visa.`
+      } else {
+        errors[name] = `${label} is required.`
+      }
+    }
+  }
+
+  if (stepIndex === 0 && hasText(values.date_of_birth)) {
+    const dob = new Date(`${values.date_of_birth}T00:00:00`)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    if (Number.isNaN(dob.getTime()) || dob.getFullYear() < 1900) {
+      errors.date_of_birth = 'Enter a valid date of birth.'
+    } else if (dob >= today) {
+      errors.date_of_birth = 'Date of birth must be in the past.'
+    }
+  }
+
+  if (stepIndex === 1) {
+    if (hasText(values.email_address) && !emailRegex.test(String(values.email_address).trim())) {
+      errors.email_address = 'Enter a valid email address.'
+    }
+    if (hasText(values.mobile_number) && !isValidPhone(values.mobile_number)) {
+      errors.mobile_number = 'Enter a valid mobile number (7 to 15 digits).'
+    }
+    if (hasText(values.telephone_number) && !isValidPhone(values.telephone_number)) {
+      errors.telephone_number = 'Enter a valid telephone number (7 to 15 digits).'
+    }
+    if (
+      hasText(values.emergency_contact_phone_number) &&
+      !isValidPhone(values.emergency_contact_phone_number)
+    ) {
+      errors.emergency_contact_phone_number = 'Enter a valid emergency contact phone number (7 to 15 digits).'
+    }
+  }
+
+  if (stepIndex === 2 && hasText(values.visa_expiry_date) && hasText(values.date_of_birth)) {
+    const expiry = new Date(`${values.visa_expiry_date}T00:00:00`)
+    const dob = new Date(`${values.date_of_birth}T00:00:00`)
+    if (!Number.isNaN(expiry.getTime()) && !Number.isNaN(dob.getTime()) && expiry <= dob) {
+      errors.visa_expiry_date = 'Visa expiry date must be after date of birth.'
+    }
+  }
+
+  return errors
+}
+
+function findStepForField(fieldName) {
+  return profileSteps.findIndex((stepConfig) =>
+    stepConfig.fields.some(([name]) => name === fieldName),
+  )
+}
+
+function Field({ definition, isRequired, errorMessage, value, onChange }) {
+  const [name, label, type, , options] = definition
   const common = {
     id: name,
     name,
     onChange,
-    required: Boolean(required),
+    'aria-required': isRequired ? 'true' : undefined,
+    'aria-invalid': errorMessage ? 'true' : undefined,
     value: value ?? '',
   }
 
@@ -91,7 +211,7 @@ function Field({ definition, value, onChange }) {
 
   return (
     <label className={`form-field ${type === 'textarea' ? 'field-wide' : ''}`} htmlFor={name}>
-      <span>{label}{required && <b aria-hidden="true"> *</b>}</span>
+      <span>{label}{isRequired && <b aria-hidden="true"> *</b>}</span>
       {type === 'textarea' ? (
         <textarea {...common} rows="3" />
       ) : type === 'select' ? (
@@ -103,6 +223,7 @@ function Field({ definition, value, onChange }) {
       ) : (
         <input {...common} type={type} />
       )}
+      {errorMessage && <small className="course-field-error">{errorMessage}</small>}
     </label>
   )
 }
@@ -119,6 +240,7 @@ export default function StudentFormPage() {
   const [loading, setLoading] = useState(editing)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
 
   const load = useCallback(async () => {
     if (!editing) return
@@ -127,13 +249,16 @@ export default function StudentFormPage() {
     try {
       const student = isStudentSelf ? await getMyProfile() : await getStudent(id)
       setResolvedStudentId(student.id)
-      setValues((current) => ({
-        ...current,
-        ...student,
-        has_taken_english_test: student.has_taken_english_test == null
-          ? ''
-          : String(student.has_taken_english_test),
-      }))
+      const normalized = { ...blankValues }
+      for (const key of Object.keys(blankValues)) {
+        const raw = student[key]
+        if (key === 'has_taken_english_test') {
+          normalized[key] = raw == null ? '' : String(raw)
+        } else {
+          normalized[key] = raw ?? ''
+        }
+      }
+      setValues(normalized)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -148,25 +273,58 @@ export default function StudentFormPage() {
   const isLastStep = step === totalSteps - 1
   const progress = useMemo(() => `${((step + 1) / totalSteps) * 100}%`, [step])
   const currentProfileStep = profileSteps[step]
+  const conditionalRequired = useMemo(() => getConditionalRequiredSet(values), [values])
 
   function changeField(event) {
-    setValues((current) => ({ ...current, [event.target.name]: event.target.value }))
+    const { name, value } = event.target
+    setValues((current) => ({ ...current, [name]: value }))
+    setFieldErrors((current) => {
+      if (!current[name] && !emergencyFieldNames.has(name)) return current
+      const next = { ...current }
+      delete next[name]
+      if (emergencyFieldNames.has(name)) {
+        for (const field of emergencyFieldNames) delete next[field]
+      }
+      if (name === 'applicant_type') delete next.has_taken_english_test
+      if (
+        name === 'citizenship_status' ||
+        name === 'current_visa_type' ||
+        name === 'visa_grant_number' ||
+        name === 'visa_expiry_date'
+      ) {
+        delete next.current_visa_type
+        delete next.visa_expiry_date
+      }
+      return next
+    })
+    if (error) setError('')
   }
 
   function validateCurrentStep() {
-    if (!currentProfileStep) return true
-    for (const [name, label, , required] of currentProfileStep.fields) {
-      if (required && !String(values[name] ?? '').trim()) {
-        setError(`${label} is required.`)
-        return false
-      }
+    const errors = validateStepFields(step, values)
+    setFieldErrors(errors)
+    const messages = Object.values(errors)
+    if (messages.length) {
+      setError(messages[0])
+      return false
     }
     return true
   }
 
   async function saveProfile() {
+    for (let index = 0; index < totalSteps; index += 1) {
+      const stepValidationErrors = validateStepFields(index, values)
+      if (Object.keys(stepValidationErrors).length) {
+        setStep(index)
+        setFieldErrors(stepValidationErrors)
+        setError(Object.values(stepValidationErrors)[0])
+        return
+      }
+    }
+
     setSaving(true)
     setError('')
+    setFieldErrors({})
     const studentId = resolvedStudentId || id
     try {
       const payload = { ...values }
@@ -175,20 +333,28 @@ export default function StudentFormPage() {
       else if (payload.has_taken_english_test !== undefined) {
         payload.has_taken_english_test = payload.has_taken_english_test === 'true'
       }
-      delete payload.id
-      delete payload.user
-      delete payload.linked_agencies
-      delete payload.has_linked_agency
-      delete payload.has_primary_identity
-      delete payload.profile_checklist
-      delete payload.created_at
-      delete payload.updated_at
 
       const student = editing
         ? await updateStudent(studentId, payload)
         : await createStudent(payload)
       navigate(isStudentSelf ? '/profile' : `/students/${student.id}`)
     } catch (requestError) {
+      const payload = requestError.payload
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        const mappedErrors = {}
+        let firstErrorStep = -1
+        for (const [key, detail] of Object.entries(payload)) {
+          const message = Array.isArray(detail) ? detail.join(' ') : String(detail)
+          if (key in blankValues) {
+            mappedErrors[key] = message
+            if (firstErrorStep === -1) firstErrorStep = findStepForField(key)
+          }
+        }
+        if (Object.keys(mappedErrors).length) {
+          setFieldErrors(mappedErrors)
+          if (firstErrorStep !== -1) setStep(firstErrorStep)
+        }
+      }
       setError(requestError.message)
     } finally {
       setSaving(false)
@@ -200,6 +366,7 @@ export default function StudentFormPage() {
     setError('')
     if (!validateCurrentStep()) return
     if (!isLastStep) {
+      setFieldErrors({})
       setStep((current) => current + 1)
       return
     }
@@ -207,7 +374,9 @@ export default function StudentFormPage() {
   }
 
   if (loading) return <LoadingState label="Loading student record…" />
-  if (error && editing && !values.first_name) return <ErrorState message={error} onRetry={load} />
+  if (error && editing && !values.first_name && !Object.keys(fieldErrors).length) {
+    return <ErrorState message={error} onRetry={load} />
+  }
 
   return (
     <div className="page-stack form-page">
@@ -224,7 +393,7 @@ export default function StudentFormPage() {
       </section>
 
       <div className="step-progress"><span style={{ width: progress }} /></div>
-      <form className="panel student-form" onSubmit={submit}>
+      <form className="panel student-form" noValidate onSubmit={submit}>
         <div className="form-section-heading">
           <span className="step-number">{String(step + 1).padStart(2, '0')}</span>
           <div>
@@ -236,14 +405,19 @@ export default function StudentFormPage() {
         {error && <div className="inline-error" role="alert">{error}</div>}
 
         <div className="form-grid">
-          {currentProfileStep?.fields.map((definition) => (
-            <Field
-              definition={definition}
-              key={definition[0]}
-              onChange={changeField}
-              value={values[definition[0]]}
-            />
-          ))}
+          {currentProfileStep?.fields.map((definition) => {
+            const [name, , , baseRequired] = definition
+            return (
+              <Field
+                definition={definition}
+                errorMessage={fieldErrors[name]}
+                isRequired={Boolean(baseRequired) || conditionalRequired.has(name)}
+                key={name}
+                onChange={changeField}
+                value={values[name]}
+              />
+            )
+          })}
         </div>
 
         <div className="form-actions">
@@ -252,6 +426,7 @@ export default function StudentFormPage() {
             disabled={step === 0 || saving}
             onClick={() => {
               setError('')
+              setFieldErrors({})
               setStep((current) => current - 1)
             }}
             type="button"

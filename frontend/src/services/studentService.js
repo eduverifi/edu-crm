@@ -25,7 +25,7 @@ export function createStudent(data) {
 
 export function updateStudent(id, data) {
   return apiRequest(`students/${encodeURIComponent(id)}/`, {
-    method: 'PATCH',
+    method: 'PUT',
     body: data,
   })
 }

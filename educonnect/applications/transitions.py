@@ -17,7 +17,7 @@ EDITABLE_APPLICATION_STATUSES = {"draft", "ready", "more_info"}
 FINAL_APPLICATION_STATUSES = {"accepted", "rejected"}
 
 ALLOWED_TRANSITIONS = {
-    ("draft", "ready"): {"STUDENT", "AGENT"},
+    ("draft", "ready"): {"AGENT"},
     ("draft", "submitted"): {"STUDENT", "AGENT"},
     ("ready", "submitted"): {"STUDENT", "AGENT"},
     ("more_info", "submitted"): {"STUDENT", "AGENT"},
@@ -28,7 +28,7 @@ ALLOWED_TRANSITIONS = {
 }
 
 ROLE_TARGET_STATUSES = {
-    "STUDENT": {"ready", "submitted"},
+    "STUDENT": {"submitted"},
     "AGENT": {"ready", "submitted"},
     "UNIVERSITY": {"under_review", "more_info", "accepted", "rejected"},
     "ADMIN": set(),
@@ -109,6 +109,14 @@ def transition_application_status(application, new_status, user, remarks=""):
         today = timezone.localdate()
         now = timezone.now()
         if new_status == "submitted":
+            if user.role == "STUDENT" and (
+                not locked_app.agency_id or not locked_app.awaiting_student_confirmation
+            ):
+                raise ApplicationTransitionError(
+                    "Applications must be prepared and requested for submission by your linked agency.",
+                    status_code=http_status.HTTP_403_FORBIDDEN,
+                )
+
             university = locked_app.university
             course = locked_app.course
             if (

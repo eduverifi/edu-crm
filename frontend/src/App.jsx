@@ -220,6 +220,9 @@ function WorkspaceRoutes() {
       <Route element={<ProtectedLayout />}>
         <Route element={<RoleRoute roles={['AGENT', 'STUDENT']} />}>
           <Route path="/dashboard" element={<DashboardPage />} />
+        </Route>
+
+        <Route element={<RoleRoute roles={['AGENT']} />}>
           <Route path="/applications/new" element={<ApplicationFormPage />} />
           <Route path="/applications/:id/edit" element={<ApplicationFormPage />} />
           <Route path="/applications/:id/review" element={<ApplicationReviewPage />} />

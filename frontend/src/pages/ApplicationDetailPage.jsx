@@ -41,7 +41,7 @@ const STATUS_LABELS = {
 }
 
 function getAllowedNextStatuses(role, currentStatus) {
-  if (role === 'STUDENT' || role === 'AGENT') {
+  if (role === 'AGENT') {
     if (currentStatus === 'draft') return ['ready', 'submitted']
     if (currentStatus === 'ready' || currentStatus === 'more_info') return ['submitted']
     return []
@@ -205,8 +205,8 @@ export default function ApplicationDetailPage() {
 
   const isDecided = ['accepted', 'rejected'].includes(application.application_status)
   const isEditableStatus = ['draft', 'ready', 'more_info'].includes(application.application_status)
-  const canApplicantEdit = (role === 'STUDENT' || role === 'AGENT') && isEditableStatus
-  const canDeleteDraft = (role === 'STUDENT' || role === 'AGENT') && application.application_status === 'draft'
+  const canApplicantEdit = role === 'AGENT' && isEditableStatus
+  const canDeleteDraft = role === 'AGENT' && application.application_status === 'draft'
   const statusOptions = getAllowedNextStatuses(role, application.application_status).map((value) => [
     value,
     STATUS_LABELS[value] || value,

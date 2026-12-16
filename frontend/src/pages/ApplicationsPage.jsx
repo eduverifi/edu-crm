@@ -25,7 +25,7 @@ const UNIVERSITY_TABS = [
 
 export default function ApplicationsPage() {
   const { role } = useAuth()
-  const canApply = role === 'STUDENT' || role === 'AGENT'
+  const canApply = role === 'AGENT'
   const isUniversity = role === 'UNIVERSITY'
   const [applications, setApplications] = useState([])
   const [courses, setCourses] = useState([])
@@ -110,7 +110,7 @@ export default function ApplicationsPage() {
               ? 'Review submitted applications for your university, inspect dossiers, and record decisions.'
               : role === 'AGENT'
                 ? 'Prepare, track, and submit applications on behalf of your approved linked students.'
-                : 'Track your applications or apply directly to an open course below.'}
+                : 'Track applications prepared and submitted on your behalf by your linked agency.'}
           </p>
         </div>
         {canApply && (
@@ -273,7 +273,9 @@ export default function ApplicationsPage() {
                 ? 'Change the search or status filter and try again.'
                 : canApply
                   ? 'Use Apply Now on any course card above or click New application.'
-                  : 'There are no applications available to your account yet.'
+                  : role === 'STUDENT'
+                    ? 'Applications are created and submitted through your linked agency. Connect with an agency on your Dashboard to apply.'
+                    : 'There are no applications available to your account yet.'
             }
             action={
               search || status !== 'all' || !canApply ? null : (

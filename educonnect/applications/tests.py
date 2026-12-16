@@ -174,7 +174,8 @@ class ApplicationAPITests(TestCase):
             course=self.course,
             application_number="APP-OWN",
             intake="September 2026",
-            created_by=self.student_user,
+            created_by=self.agent,
+            agency=self.linked_agency,
         )
         self.direct_application = Application.objects.create(
             student=self.direct_student,
@@ -201,20 +202,53 @@ class ApplicationAPITests(TestCase):
             verified_by=self.agent if verification_status != Document.VerificationStatus.PENDING else None,
         )
 
-    def test_direct_student_can_submit_pending_doc_while_agency_linked_requires_verified(self):
-        # Direct student with no linked agency can submit with PENDING document
-        self.attach_doc(self.direct_application, Document.VerificationStatus.PENDING)
+    def test_student_must_apply_through_agency_and_agency_requires_verified_docs(self):
+        # Students cannot create, edit, delete, or directly submit applications without an agency
         self.client.force_authenticate(self.direct_user)
-        direct_submit = self.client.patch(
-            f"/api/applications/{self.direct_application.id}/status/",
-            {"new_status": "submitted"},
-            format="json",
+        self.assertEqual(
+            self.client.post(
+                "/api/applications/",
+                {
+                    "university": self.other_university.id,
+                    "course": self.other_course.course_id,
+                    "intake": "January 2027",
+                },
+                format="json",
+            ).status_code,
+            403,
         )
-        self.assertEqual(direct_submit.status_code, 200)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.direct_application.id}/",
+                {"notes": "Direct edit blocked"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.delete(f"/api/applications/{self.direct_application.id}/").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.direct_application.id}/status/",
+                {"new_status": "ready"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.direct_application.id}/status/",
+                {"new_status": "submitted"},
+                format="json",
+            ).status_code,
+            403,
+        )
 
-        # Agency-linked student cannot submit with PENDING document
+        # Agency cannot submit an application with a PENDING document
         pending_doc = self.attach_doc(self.own_application, Document.VerificationStatus.PENDING)
-        self.client.force_authenticate(self.student_user)
+        self.client.force_authenticate(self.agent)
         blocked_submit = self.client.patch(
             f"/api/applications/{self.own_application.id}/status/",
             {"new_status": "submitted"},
@@ -222,12 +256,22 @@ class ApplicationAPITests(TestCase):
         )
         self.assertEqual(blocked_submit.status_code, 400)
 
+        # Once verified, agency can request submission and student confirms via one-tap
         pending_doc.verification_status = Document.VerificationStatus.VERIFIED
         pending_doc.save(update_fields=["verification_status"])
         self.assertEqual(
             self.client.patch(
                 f"/api/applications/{self.own_application.id}/status/",
                 {"new_status": "submitted"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.client.force_authenticate(self.student_user)
+        self.assertEqual(
+            self.client.post(
+                f"/api/applications/{self.own_application.id}/confirm-submit/",
+                {"remarks": "Confirmed"},
                 format="json",
             ).status_code,
             200,
@@ -269,10 +313,29 @@ class ApplicationAPITests(TestCase):
         app_id = create_res.data["id"]
 
         # Duplicate blocked for student across agencies
-        self.client.force_authenticate(self.student_user)
+        second_agency = Agency.objects.create(name="Second Agency", status=Agency.Status.ACTIVE)
+        second_agent = User.objects.create_user(
+            email="second-agent@example.com",
+            password="test-password",
+            role=User.Role.AGENT,
+            name="Second Counselor",
+        )
+        AgencyMember.objects.create(
+            agency=second_agency,
+            user=second_agent,
+            role=AgencyMember.Role.OWNER,
+            is_active=True,
+        )
+        StudentAgencyLink.objects.create(
+            student=self.student,
+            agency=second_agency,
+            status=StudentAgencyLink.Status.APPROVED,
+        )
+        self.client.force_authenticate(second_agent)
         dup_res = self.client.post(
             "/api/applications/",
             {
+                "student": self.student.id,
                 "university": self.other_university.id,
                 "course": self.other_course.course_id,
                 "intake": "may 2027",
@@ -409,18 +472,24 @@ class ApplicationAPITests(TestCase):
         self.assertEqual(confirm_res.data["submit_confirmed_by"], self.student_user.id)
 
     def test_primary_identity_required_and_three_layer_duplicate_detection(self):
-        # Missing primary identity blocks creating an application
+        # Missing primary identity blocks creating an application (even through an agency)
         no_id_user = User.objects.create_user(
             email="noid@example.com",
             password="test-password",
             role=User.Role.STUDENT,
             name="No ID",
         )
-        Student.objects.create(user=no_id_user, first_name="No", last_name="Id")
-        self.client.force_authenticate(no_id_user)
+        no_id_student = Student.objects.create(user=no_id_user, first_name="No", last_name="Id")
+        StudentAgencyLink.objects.create(
+            student=no_id_student,
+            agency=self.linked_agency,
+            status=StudentAgencyLink.Status.APPROVED,
+        )
+        self.client.force_authenticate(self.agent)
         missing_id_res = self.client.post(
             "/api/applications/",
             {
+                "student": no_id_student.id,
                 "university": self.university.id,
                 "course": self.course.course_id,
                 "intake": "September 2026",
@@ -430,8 +499,10 @@ class ApplicationAPITests(TestCase):
         self.assertEqual(missing_id_res.status_code, 400)
 
         # Layer 1: rejected application keeps blocking same (course, intake)
+        self.student_link.allow_submit_on_behalf = True
+        self.student_link.save(update_fields=["allow_submit_on_behalf"])
         self.attach_doc(self.own_application, Document.VerificationStatus.VERIFIED)
-        self.client.force_authenticate(self.student_user)
+        self.client.force_authenticate(self.agent)
         self.client.patch(f"/api/applications/{self.own_application.id}/status/", {"new_status": "submitted"}, format="json")
         self.client.force_authenticate(self.uni_user)
         self.client.patch(f"/api/applications/{self.own_application.id}/status/", {"new_status": "under_review"}, format="json")
@@ -440,10 +511,11 @@ class ApplicationAPITests(TestCase):
             {"new_status": "rejected", "remarks": "Does not meet criteria"},
             format="json",
         )
-        self.client.force_authenticate(self.student_user)
+        self.client.force_authenticate(self.agent)
         reapply_same_intake = self.client.post(
             "/api/applications/",
             {
+                "student": self.student.id,
                 "university": self.university.id,
                 "course": self.course.course_id,
                 "intake": "September 2026",
@@ -466,6 +538,12 @@ class ApplicationAPITests(TestCase):
             last_name="One",
             email_address="",
             date_of_birth=date(2002, 4, 15),
+        )
+        StudentAgencyLink.objects.create(
+            student=dup_student,
+            agency=self.linked_agency,
+            status=StudentAgencyLink.Status.APPROVED,
+            allow_submit_on_behalf=True,
         )
         # Verify StudentIdentity normalizes " p 111222 " -> "P111222" and blocks duplicate
         from django.db import IntegrityError, transaction
@@ -492,10 +570,11 @@ class ApplicationAPITests(TestCase):
         )
         self.assertEqual(dup_student.identity_documents.first().document_number, "UK998877")
 
-        self.client.force_authenticate(dup_user)
+        self.client.force_authenticate(self.agent)
         layer2_res = self.client.post(
             "/api/applications/",
             {
+                "student": dup_student.id,
                 "university": self.university.id,
                 "course": self.course.course_id,
                 "intake": "September 2026",
@@ -518,6 +597,7 @@ class ApplicationAPITests(TestCase):
         diff_course_res = self.client.post(
             "/api/applications/",
             {
+                "student": dup_student.id,
                 "university": self.university.id,
                 "course": second_course.course_id,
                 "intake": "September 2026",

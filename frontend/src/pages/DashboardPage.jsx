@@ -225,8 +225,8 @@ export default function DashboardPage() {
                 <h2>Readiness checklist ({doneCount}/{checklistItems.length})</h2>
                 <p>
                   {approvedAgencies.length
-                    ? 'You have a linked agency — attached documents must be verified before submission.'
-                    : 'Direct applicant — you can submit with uploaded documents for university review.'}
+                    ? 'You have a linked agency — attached documents must be verified before your agency submits an application.'
+                    : 'Connect with an agency below — applications are prepared and submitted through your linked agency.'}
                 </p>
               </div>
               <Link className="secondary-button compact-button" to="/profile/edit">

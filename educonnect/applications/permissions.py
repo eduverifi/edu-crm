@@ -3,18 +3,20 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from educonnect.agencies.models import get_user_agency
 
 
-class IsStudentOrApprovedAgency(BasePermission):
-    """Only STUDENT or active Agency member can create, edit, or delete drafts."""
+class IsApprovedAgencyMember(BasePermission):
+    """Only an active Agency member can create, edit, or delete applications."""
 
     def has_permission(self, request, view):
         user = request.user
         if not user or not user.is_authenticated:
             return False
-        if user.role == "STUDENT":
-            return True
         if user.role == "AGENT":
             return bool(get_user_agency(user))
         return False
+
+
+# Backward-compatible alias
+IsStudentOrApprovedAgency = IsApprovedAgencyMember
 
 
 class IsApplicationAccessAllowed(BasePermission):

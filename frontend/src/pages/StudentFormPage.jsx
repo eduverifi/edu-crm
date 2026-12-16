@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { ErrorState, LoadingState } from '../components/Feedback'
+import { countryOptions } from '../constants/countries'
 import { useAuth } from '../context/useAuth'
 import {
   createRelatedStudentRecord,
@@ -19,14 +20,18 @@ const profileSteps = [
   {
     title: 'Personal information',
     fields: [
-      ['title', 'Title', 'text'],
+      ['title', 'Title', 'select', false, [
+        ['', 'Choose title'], ['Mr', 'Mr'], ['Mrs', 'Mrs'], ['Ms', 'Ms'], ['Miss', 'Miss'], ['Dr', 'Dr'], ['Prof', 'Prof'], ['Other', 'Other'],
+      ]],
       ['first_name', 'First name', 'text', true],
       ['middle_name', 'Middle name', 'text'],
       ['last_name', 'Last name', 'text'],
       ['date_of_birth', 'Date of birth', 'date'],
-      ['gender', 'Gender', 'text'],
+      ['gender', 'Gender', 'select', false, [
+        ['', 'Choose gender'], ['Male', 'Male'], ['Female', 'Female'], ['Other', 'Other'],
+      ]],
       ['nationality', 'Nationality', 'text'],
-      ['country_of_birth', 'Country of birth', 'text'],
+      ['country_of_birth', 'Country of birth', 'select', false, countryOptions],
       ['place_of_birth', 'Place of birth', 'text'],
     ],
   },
@@ -43,7 +48,7 @@ const profileSteps = [
       ['city', 'City', 'text'],
       ['state', 'State / province', 'text'],
       ['postcode', 'Postcode', 'text'],
-      ['country', 'Country', 'text'],
+      ['country', 'Country', 'select', false, countryOptions],
       ['permanent_home_address', 'Permanent home address', 'textarea'],
       ['emergency_contact_name', 'Emergency contact name', 'text'],
       ['emergency_contact_relationship', 'Relationship', 'text'],
@@ -57,8 +62,8 @@ const profileSteps = [
         ['', 'Choose classification'], ['DOMESTIC', 'Domestic'], ['INTERNATIONAL', 'International'],
       ]],
       ['citizenship_status', 'Citizenship status', 'text'],
-      ['country_of_citizenship', 'Country of citizenship', 'text'],
-      ['country_of_current_residence', 'Current country of residence', 'text'],
+      ['country_of_citizenship', 'Country of citizenship', 'select', false, countryOptions],
+      ['country_of_current_residence', 'Current country of residence', 'select', false, countryOptions],
       ['current_visa_type', 'Current visa type', 'text'],
       ['visa_grant_number', 'Visa grant number', 'text'],
       ['visa_expiry_date', 'Visa expiry date', 'date'],
@@ -79,7 +84,7 @@ const relatedSteps = [
       { key: 'document_type', label: 'Document type', required: true },
       { key: 'document_number', label: 'Document number', required: true },
       { key: 'full_name_on_document', label: 'Name on document' },
-      { key: 'issuing_country', label: 'Issuing country' },
+      { key: 'issuing_country', label: 'Issuing country', type: 'select', options: countryOptions },
       { key: 'date_of_birth_on_document', label: 'Date of birth on document', type: 'date' },
       { key: 'document_issue_date', label: 'Issue date', type: 'date' },
       { key: 'document_expiry_date', label: 'Expiry date', type: 'date' },
@@ -111,10 +116,10 @@ const relatedSteps = [
       { key: 'education_level', label: 'Education level', required: true, type: 'select', options: [
         ['', 'Choose level'], ['SECONDARY', 'Secondary / High School'], ['TERTIARY', 'University / Tertiary'],
       ] },
-      { key: 'country_of_study', label: 'Country of study' },
+      { key: 'country_of_study', label: 'Country of study', type: 'select', options: countryOptions },
       { key: 'school_name', label: 'School name' },
       { key: 'institution_name', label: 'Institution name' },
-      { key: 'institution_country', label: 'Institution country' },
+      { key: 'institution_country', label: 'Institution country', type: 'select', options: countryOptions },
       { key: 'qualification_name', label: 'Qualification' },
       { key: 'field_of_study', label: 'Field of study' },
       { key: 'start_date', label: 'Start date', type: 'date' },
@@ -134,7 +139,7 @@ const relatedSteps = [
     fields: [
       { key: 'employer_company_name', label: 'Employer / company', required: true },
       { key: 'job_title', label: 'Job title', required: true },
-      { key: 'country_of_employment', label: 'Country of employment' },
+      { key: 'country_of_employment', label: 'Country of employment', type: 'select', options: countryOptions },
       { key: 'employment_type', label: 'Employment type' },
       { key: 'start_date', label: 'Start date', type: 'date' },
       { key: 'end_date', label: 'End date', type: 'date' },
@@ -171,6 +176,11 @@ function Field({ definition, value, onChange }) {
     value: value ?? '',
   }
 
+  const selectOptions =
+    type === 'select' && common.value && !options.some(([optionValue]) => optionValue === common.value)
+      ? [...options, [common.value, common.value]]
+      : options
+
   return (
     <label className={`form-field ${type === 'textarea' ? 'field-wide' : ''}`} htmlFor={name}>
       <span>{label}{required && <b aria-hidden="true"> *</b>}</span>
@@ -178,7 +188,7 @@ function Field({ definition, value, onChange }) {
         <textarea {...common} rows="3" />
       ) : type === 'select' ? (
         <select {...common}>
-          {options.map(([optionValue, optionLabel]) => (
+          {selectOptions.map(([optionValue, optionLabel]) => (
             <option key={optionValue} value={optionValue}>{optionLabel}</option>
           ))}
         </select>
@@ -252,7 +262,10 @@ function RecordEditor({ definition, records, onChange, onAdd, onRemove }) {
                     <textarea id={fieldId} onChange={(event) => onChange(index, field.key, event.target.value)} rows="2" value={record[field.key] ?? ''} />
                   ) : field.type === 'select' ? (
                     <select id={fieldId} onChange={(event) => onChange(index, field.key, event.target.value)} value={record[field.key] ?? ''}>
-                      {field.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      {(record[field.key] && !field.options.some(([optionValue]) => optionValue === record[field.key])
+                        ? [...field.options, [record[field.key], record[field.key]]]
+                        : field.options
+                      ).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   ) : (
                     <input

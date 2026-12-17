@@ -180,7 +180,7 @@ PROFILE_REQUIRED_FIELDS = (
     ("last_name", "Last name is required."),
     ("date_of_birth", "Date of birth is required."),
     ("gender", "Gender is required."),
-    ("nationality", "Nationality is required."),
+    ("country_of_birth", "Country is required."),
     ("email_address", "Email address is required."),
     ("mobile_number", "Mobile number is required."),
     ("correspondence_address", "Correspondence address is required."),
@@ -349,7 +349,7 @@ class StudentSerializer(serializers.ModelSerializer):
             and (obj.last_name or "").strip()
             and obj.date_of_birth is not None
             and (obj.gender or "").strip()
-            and (obj.nationality or "").strip()
+            and (obj.country_of_birth or "").strip()
         )
         has_contact = bool(
             (obj.email_address or "").strip()

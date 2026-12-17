@@ -483,7 +483,7 @@ export default function ApplicationDetailPage() {
                   ['Email', studentInfo.email_address],
                   ['Mobile', studentInfo.mobile_number],
                   ['Date of birth', studentInfo.date_of_birth],
-                  ['Nationality', studentInfo.nationality],
+                  ['Country', studentInfo.country_of_birth || studentInfo.country_of_citizenship || studentInfo.nationality],
                   ['Applicant type', studentInfo.applicant_type],
                   ['Citizenship status', studentInfo.citizenship_status],
                   ['Visa type', studentInfo.current_visa_type],

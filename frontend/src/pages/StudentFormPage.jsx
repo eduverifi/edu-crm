@@ -35,8 +35,7 @@ const profileSteps = [
       ['gender', 'Gender', 'select', true, [
         ['', 'Choose gender'], ['Male', 'Male'], ['Female', 'Female'], ['Other', 'Other'],
       ]],
-      ['nationality', 'Nationality', 'text', true],
-      ['country_of_birth', 'Country of birth', 'select', false, countryOptions],
+      ['country_of_birth', 'Country', 'select', true, countryOptions],
       ['place_of_birth', 'Place of birth', 'text'],
     ],
   },

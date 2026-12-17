@@ -223,7 +223,7 @@ export default function ApplicationReviewPage() {
               ['Email', studentInfo.email_address],
               ['Mobile', studentInfo.mobile_number],
               ['Date of birth', studentInfo.date_of_birth],
-              ['Nationality', studentInfo.nationality],
+              ['Country', studentInfo.country_of_birth || studentInfo.country_of_citizenship || studentInfo.nationality],
               ['Applicant type', studentInfo.applicant_type],
               ['Identity records', `${dossier.identity_documents?.length || 0} recorded`],
               ['English tests', dossier.english_tests?.map((t) => `${t.english_test_type} (${t.overall_score || '—'})`).join(', ') || 'None'],

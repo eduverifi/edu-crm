@@ -13,7 +13,7 @@ import {
 } from '../services/studentService'
 
 const details = [
-  ['Personal information', ['title', 'first_name', 'middle_name', 'last_name', 'date_of_birth', 'gender', 'nationality', 'country_of_birth', 'place_of_birth', 'has_taken_english_test']],
+  ['Personal information', ['title', 'first_name', 'middle_name', 'last_name', 'date_of_birth', 'gender', 'country_of_birth', 'place_of_birth', 'has_taken_english_test']],
   ['Contact information', ['email_address', 'mobile_number', 'telephone_number', 'preferred_contact_method', 'correspondence_address', 'city', 'state', 'postcode', 'country', 'permanent_home_address', 'emergency_contact_name', 'emergency_contact_relationship', 'emergency_contact_phone_number']],
   ['Citizenship & visa', ['applicant_type', 'citizenship_status', 'country_of_citizenship', 'country_of_current_residence', 'current_visa_type', 'visa_grant_number', 'visa_expiry_date']],
 ]
@@ -25,8 +25,7 @@ const labels = {
   last_name: 'Last name',
   date_of_birth: 'Date of birth',
   gender: 'Gender',
-  nationality: 'Nationality',
-  country_of_birth: 'Country of birth',
+  country_of_birth: 'Country',
   place_of_birth: 'Place of birth',
   email_address: 'Email',
   mobile_number: 'Mobile number',

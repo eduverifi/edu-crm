@@ -111,6 +111,8 @@ class Course(models.Model):
 
     application_end_date = models.DateField()
 
+    intake = models.CharField(max_length=100, blank=True, default="")
+
     status = models.CharField(
         max_length=30,
         choices=Status.choices,
@@ -140,6 +142,14 @@ class Course(models.Model):
                 name="unique_course_code_per_department",
             ),
         ]
+
+    @property
+    def effective_intake(self) -> str:
+        if (self.intake or "").strip():
+            return self.intake.strip()
+        if self.application_start_date:
+            return self.application_start_date.strftime("%B %Y")
+        return ""
 
     def __str__(self):
         return self.course_name

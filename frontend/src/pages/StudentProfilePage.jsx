@@ -8,7 +8,6 @@ import { useAuth } from '../context/useAuth'
 import { getDocumentDownloadUrl, getDocuments } from '../services/documentService'
 import {
   getMyProfile,
-  getRelatedStudentRecords,
   getStudent,
 } from '../services/studentService'
 
@@ -50,33 +49,6 @@ const labels = {
   has_taken_english_test: 'Has taken an English test',
 }
 
-const relatedSections = [
-  ['identity_documents', 'Identity documents', [
-    ['document_type', 'Type'], ['issuing_country', 'Issuing country'],
-    ['document_number', 'Number'], ['full_name_on_document', 'Name on document'],
-    ['date_of_birth_on_document', 'Document birth date'], ['document_issue_date', 'Issue date'],
-    ['document_expiry_date', 'Expiry'], ['is_primary_identity_document', 'Primary document'],
-  ]],
-  ['english_tests', 'English tests', [
-    ['english_test_type', 'Test'], ['test_date', 'Date'],
-    ['test_registration_reference_number', 'Registration reference'], ['overall_score', 'Overall'],
-    ['listening_score', 'Listening'], ['reading_score', 'Reading'], ['writing_score', 'Writing'], ['speaking_score', 'Speaking'],
-  ]],
-  ['education_records', 'Education history', [
-    ['education_level', 'Level'], ['country_of_study', 'Country of study'],
-    ['school_name', 'School'], ['institution_name', 'Institution'],
-    ['institution_country', 'Institution country'], ['qualification_name', 'Qualification'],
-    ['field_of_study', 'Field of study'], ['start_date', 'Start date'],
-    ['completed_status', 'Completed'], ['completion_date', 'Completion date'],
-    ['grade_percentage_score', 'Percentage / grade'], ['gpa_cgpa_final_grade', 'GPA / final grade'],
-  ]],
-  ['work_experiences', 'Work experience', [
-    ['employer_company_name', 'Employer'], ['job_title', 'Job title'],
-    ['country_of_employment', 'Country'], ['employment_type', 'Employment type'],
-    ['start_date', 'Start'], ['end_date', 'End'], ['currently_employed', 'Current'],
-  ]],
-]
-
 function InfoSection({ title, student, fields }) {
   return (
     <section className="panel profile-section">
@@ -99,29 +71,6 @@ function InfoSection({ title, student, fields }) {
   )
 }
 
-function RelatedSection({ title, records, fields }) {
-  return (
-    <section className="panel profile-section">
-      <div className="panel-heading"><h2>{title}</h2><span className="result-count">{records.length} records</span></div>
-      {!records.length ? (
-        <p className="section-empty">No {title.toLowerCase()} have been recorded.</p>
-      ) : (
-        <div className="related-grid">
-          {records.map((record) => (
-            <article className="related-card" key={record.id}>
-              {fields.map(([field, label]) => (
-                <div className="related-value" key={field}>
-                  <span>{label}</span><strong>{record[field] === true ? 'Yes' : record[field] === false ? 'No' : record[field] || '—'}</strong>
-                </div>
-              ))}
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
-
 export default function StudentProfilePage() {
   const { id } = useParams()
   const { role, profile } = useAuth()
@@ -129,7 +78,6 @@ export default function StudentProfilePage() {
   const isAgency = role === 'AGENT'
   const studentId = isStudent ? profile?.id : id
   const [student, setStudent] = useState(isStudent ? profile : null)
-  const [related, setRelated] = useState({})
   const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -144,12 +92,8 @@ export default function StudentProfilePage() {
     try {
       const profileData = isStudent ? await getMyProfile() : await getStudent(studentId)
       const resolvedId = profileData?.id || studentId
-      const [relatedData, docList] = await Promise.all([
-        resolvedId ? getRelatedStudentRecords(resolvedId) : Promise.resolve({}),
-        resolvedId ? getDocuments({ student: resolvedId }) : Promise.resolve([]),
-      ])
+      const docList = resolvedId ? await getDocuments({ student: resolvedId }) : []
       setStudent(profileData)
-      setRelated(relatedData)
       setDocuments(docList)
     } catch (requestError) {
       setError(requestError.message)
@@ -203,9 +147,6 @@ export default function StudentProfilePage() {
 
       {details.map(([title, fields]) => (
         <InfoSection key={title} title={title} student={student} fields={fields} />
-      ))}
-      {relatedSections.map(([key, title, fields]) => (
-        <RelatedSection key={key} title={title} records={related[key] || []} fields={fields} />
       ))}
 
       <section className="panel profile-section">

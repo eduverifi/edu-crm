@@ -58,6 +58,14 @@ const emptyCourseForm = {
   seat_available: 0,
   application_start_date: '',
   application_end_date: '',
+  intake: '',
+}
+
+function formatIntakeFromDate(dateIso) {
+  if (!dateIso) return ''
+  const parsed = new Date(`${dateIso}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return parsed.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 }
 
 function validateCourseForm(form) {
@@ -335,7 +343,16 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   }
 
   function updateCourseField(field, value) {
-    setCourseForm((prev) => ({ ...prev, [field]: value }))
+    setCourseForm((prev) => {
+      const next = { ...prev, [field]: value }
+      if (field === 'application_start_date') {
+        const previousAuto = formatIntakeFromDate(prev.application_start_date)
+        if (!prev.intake.trim() || prev.intake === previousAuto) {
+          next.intake = formatIntakeFromDate(value)
+        }
+      }
+      return next
+    })
     setCourseFieldErrors((prev) => {
       if (!prev[field]) return prev
       const next = { ...prev }
@@ -383,6 +400,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
       seat_available: course.seat_available ?? 0,
       application_start_date: course.application_start_date || '',
       application_end_date: course.application_end_date || '',
+      intake: course.intake || formatIntakeFromDate(course.application_start_date),
     })
     setCourseFieldErrors({})
     setCourseSuccess('')
@@ -418,6 +436,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
       seat_available: Number(courseForm.seat_available),
       application_start_date: courseForm.application_start_date,
       application_end_date: courseForm.application_end_date,
+      intake: courseForm.intake.trim() || formatIntakeFromDate(courseForm.application_start_date),
     }
     try {
       if (editingCourseId) {
@@ -1130,6 +1149,22 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                       <span className="course-field-error">{courseFieldErrors.application_end_date}</span>
                     )}
                   </label>
+
+                  <label className="form-field" htmlFor="course-intake">
+                    <span>Intake (auto from start date)</span>
+                    <input
+                      id="course-intake"
+                      type="text"
+                      maxLength={100}
+                      placeholder="e.g. September 2026"
+                      aria-invalid={Boolean(courseFieldErrors.intake)}
+                      value={courseForm.intake}
+                      onChange={(e) => updateCourseField('intake', e.target.value)}
+                    />
+                    {courseFieldErrors.intake && (
+                      <span className="course-field-error">{courseFieldErrors.intake}</span>
+                    )}
+                  </label>
                 </div>
               </div>
 
@@ -1183,6 +1218,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                       <th>Qualification Level</th>
                       <th>Duration</th>
                       <th>Seats</th>
+                      <th>Intake</th>
                       <th>Application Window</th>
                       <th>Status</th>
                       <th>Actions</th>
@@ -1212,6 +1248,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                           <td>{course.qualification_level || '—'}</td>
                           <td>{formatCourseDuration(course)}</td>
                           <td>{course.seat_available}</td>
+                          <td>{course.intake || formatIntakeFromDate(course.application_start_date) || '—'}</td>
                           <td>{course.application_start_date} → {course.application_end_date}</td>
                           <td>
                             <span className={`status-badge status-${course.status.toLowerCase()}`}>

@@ -55,6 +55,14 @@ class CourseSerializer(serializers.ModelSerializer):
         default="",
     )
 
+    intake = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default="",
+    )
+
     seat_available = serializers.IntegerField(
         min_value=0,
     )
@@ -80,6 +88,7 @@ class CourseSerializer(serializers.ModelSerializer):
             "seat_available",
             "application_start_date",
             "application_end_date",
+            "intake",
             "status",
         ]
 
@@ -121,6 +130,9 @@ class CourseSerializer(serializers.ModelSerializer):
         return self._clean_text(value)
 
     def validate_course_description(self, value):
+        return self._clean_text(value)
+
+    def validate_intake(self, value):
         return self._clean_text(value)
 
     def validate(self, attrs):
@@ -199,5 +211,13 @@ class CourseSerializer(serializers.ModelSerializer):
                     "Application end date cannot be earlier than start date."
                 ),
             })
+
+        intake = self._clean_text(
+            attrs.get("intake", self.instance.intake if self.instance else ""),
+        )
+        if not intake and start_date is not None:
+            attrs["intake"] = start_date.strftime("%B %Y")
+        elif "intake" in attrs:
+            attrs["intake"] = intake
 
         return attrs

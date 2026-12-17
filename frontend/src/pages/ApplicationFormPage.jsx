@@ -24,12 +24,14 @@ const initialValues = {
   notes: '',
 }
 
-const intakeOptions = [
-  'September 2026',
-  'January 2027',
-  'May 2027',
-  'September 2027',
-]
+function formatCourseIntake(course) {
+  if (!course) return ''
+  if (course.intake && String(course.intake).trim()) return String(course.intake).trim()
+  if (!course.application_start_date) return ''
+  const parsed = new Date(`${course.application_start_date}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return parsed.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+}
 
 const statusLabels = {
   draft: 'Draft',
@@ -108,7 +110,18 @@ export default function ApplicationFormPage() {
           }))
           if (preselectedUniversity) {
             const courseList = await getCatalogCourses(preselectedUniversity)
-            if (active) setCourses(courseList)
+            if (active) {
+              setCourses(courseList)
+              if (preselectedCourse) {
+                const matched = courseList.find(
+                  (c) => String(c.course_id) === String(preselectedCourse),
+                )
+                const autoIntake = formatCourseIntake(matched)
+                if (autoIntake) {
+                  setValues((current) => ({ ...current, intake: autoIntake }))
+                }
+              }
+            }
           }
         }
       } catch (requestError) {
@@ -125,7 +138,7 @@ export default function ApplicationFormPage() {
 
   async function handleUniversityChange(event) {
     const nextUniversity = event.target.value
-    setValues((current) => ({ ...current, university: nextUniversity, course: '' }))
+    setValues((current) => ({ ...current, university: nextUniversity, course: '', intake: '' }))
     setCourses([])
     if (!nextUniversity) return
     setLoadingCourses(true)
@@ -136,6 +149,17 @@ export default function ApplicationFormPage() {
     } finally {
       setLoadingCourses(false)
     }
+  }
+
+  function handleCourseChange(event) {
+    const nextCourseId = event.target.value
+    const matchedCourse = courses.find((c) => String(c.course_id) === String(nextCourseId))
+    const autoIntake = formatCourseIntake(matchedCourse)
+    setValues((current) => ({
+      ...current,
+      course: nextCourseId,
+      intake: autoIntake || current.intake,
+    }))
   }
 
   function change(event) {
@@ -328,7 +352,7 @@ export default function ApplicationFormPage() {
                 id="course"
                 name="course"
                 disabled={isLockedAfterSubmit || !values.university || loadingCourses}
-                onChange={change}
+                onChange={handleCourseChange}
                 required
                 value={values.course}
               >
@@ -354,22 +378,14 @@ export default function ApplicationFormPage() {
             </label>
 
             <label className="form-field" htmlFor="intake">
-              <span>Intake <b>*</b></span>
+              <span>Intake (automatic from course) <b>*</b></span>
               <input
                 id="intake"
-                list="intake-suggestions"
                 name="intake"
-                disabled={isLockedAfterSubmit}
-                onChange={change}
-                placeholder="e.g. September 2026"
-                required
+                readOnly
+                placeholder="Select a course to auto-fill intake"
                 value={values.intake}
               />
-              <datalist id="intake-suggestions">
-                {intakeOptions.map((option) => (
-                  <option key={option} value={option} />
-                ))}
-              </datalist>
             </label>
 
             {selectedCourse && (

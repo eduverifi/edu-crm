@@ -355,9 +355,11 @@ class CatalogCourseListAPIView(APIView):
         data = []
         for course in courses:
             applied_intakes = applied_map.get(course.course_id, [])
+            course_intake = course.effective_intake
+            match_intake = selected_intake or course_intake
             already_applied = bool(
-                selected_intake
-                and any(item.strip().lower() == selected_intake.lower() for item in applied_intakes),
+                match_intake
+                and any(item.strip().lower() == match_intake.lower() for item in applied_intakes),
             )
 
             closed_reason = ""
@@ -390,6 +392,7 @@ class CatalogCourseListAPIView(APIView):
                     "seat_available": course.seat_available,
                     "application_start_date": course.application_start_date,
                     "application_end_date": course.application_end_date,
+                    "intake": course_intake,
                     "is_open": not closed_reason,
                     "closed_reason": closed_reason,
                     "applied_intakes": applied_intakes,

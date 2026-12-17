@@ -74,6 +74,9 @@ class ApplicationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Application
         validators = []
+        extra_kwargs = {
+            "intake": {"required": False, "allow_blank": True},
+        }
         fields = [
             "id",
             "student",
@@ -236,12 +239,6 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
         university = attrs.get("university") or (self.instance.university if self.instance else None)
         course = attrs.get("course") or (self.instance.course if self.instance else None)
-        intake = (attrs.get("intake") if "intake" in attrs else (self.instance.intake if self.instance else "")).strip()
-
-        if "intake" in attrs or is_create:
-            if not intake:
-                raise serializers.ValidationError({"intake": "Intake is required."})
-            attrs["intake"] = intake
 
         if not university:
             raise serializers.ValidationError({"university": "University is required."})
@@ -252,6 +249,23 @@ class ApplicationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"course": "Selected course does not belong to the chosen university."},
             )
+
+        raw_intake = (
+            attrs.get("intake") if "intake" in attrs else (self.instance.intake if self.instance else "")
+        )
+        intake = (raw_intake or "").strip()
+        course_explicit_intake = (course.intake or "").strip()
+
+        if is_create or "course" in attrs:
+            if course_explicit_intake:
+                intake = course_explicit_intake
+            elif not intake:
+                intake = course.effective_intake
+
+        if "intake" in attrs or is_create or "course" in attrs:
+            if not intake:
+                raise serializers.ValidationError({"intake": "Intake is required."})
+            attrs["intake"] = intake
 
         if is_create or "university" in attrs or "course" in attrs:
             if (

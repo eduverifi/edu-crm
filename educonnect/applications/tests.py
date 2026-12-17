@@ -633,3 +633,35 @@ class ApplicationAPITests(TestCase):
         self.assertEqual(res.data[0]["course_id"], self.course.course_id)
         self.assertEqual(res.data[0]["university_state"], "England")
         self.assertTrue(res.data[0]["already_applied"])
+
+    def test_application_intake_is_automatically_populated_from_course(self):
+        intake_course = Course.objects.create(
+            department=self.department,
+            course_name="MSc Data Engineering",
+            qualification_level=Course.QualificationLevel.POSTGRADUATE,
+            seat_available=20,
+            application_start_date=date(2026, 12, 3),
+            application_end_date=date(2027, 1, 16),
+            intake="Spring 2027",
+            status=Course.Status.ACTIVE,
+        )
+        self.client.force_authenticate(self.agent)
+        create_res = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": intake_course.course_id,
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 201, create_res.data)
+        self.assertEqual(create_res.data["intake"], "Spring 2027")
+
+        catalog_res = self.client.get(
+            f"/api/applications/catalog/courses/?university={self.university.id}&student={self.student.id}",
+        )
+        self.assertEqual(catalog_res.status_code, 200)
+        by_course = {item["course_id"]: item for item in catalog_res.data}
+        self.assertEqual(by_course[intake_course.course_id]["intake"], "Spring 2027")
+        self.assertTrue(by_course[intake_course.course_id]["already_applied"])

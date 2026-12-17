@@ -318,3 +318,34 @@ class CourseAPITests(TestCase):
         # Non-university user is forbidden
         self.client.force_authenticate(self.student_user)
         self.assertEqual(self.client.get("/api/courses/").status_code, 403)
+
+    def test_course_intake_auto_populated_from_start_date_and_overridable(self):
+        self.client.force_authenticate(self.uni_user)
+        auto_res = self.client.post(
+            "/api/courses/",
+            {
+                "department_id": self.department.id,
+                "course_name": "Auto Intake Course",
+                "seat_available": 10,
+                "application_start_date": "2027-01-15",
+                "application_end_date": "2027-03-30",
+            },
+            format="json",
+        )
+        self.assertEqual(auto_res.status_code, 201)
+        self.assertEqual(auto_res.data["intake"], "January 2027")
+
+        custom_res = self.client.post(
+            "/api/courses/",
+            {
+                "department_id": self.department.id,
+                "course_name": "Custom Intake Course",
+                "seat_available": 10,
+                "application_start_date": "2026-12-01",
+                "application_end_date": "2027-02-01",
+                "intake": "Spring 2027",
+            },
+            format="json",
+        )
+        self.assertEqual(custom_res.status_code, 201)
+        self.assertEqual(custom_res.data["intake"], "Spring 2027")

@@ -132,9 +132,9 @@ export default function DashboardPage() {
     const checklist = studentProfile?.profile_checklist || {}
     const checklistItems = [
       { key: 'profile', label: 'Personal & contact details', done: Boolean(checklist.profile), to: '/profile/edit' },
-      { key: 'identity', label: 'Identity record', done: Boolean(checklist.identity), to: '/profile/edit' },
-      { key: 'english_tests', label: 'English test record', done: Boolean(checklist.english_tests), to: '/profile/edit' },
-      { key: 'education', label: 'Education history', done: Boolean(checklist.education), to: '/profile/edit' },
+      { key: 'identity', label: 'Identity record', done: Boolean(checklist.identity), to: '/documents' },
+      { key: 'english_tests', label: 'English test record', done: Boolean(checklist.english_tests), to: '/documents' },
+      { key: 'education', label: 'Education history', done: Boolean(checklist.education), to: '/documents' },
       { key: 'documents', label: 'Documents uploaded', done: Boolean(checklist.documents), to: '/documents' },
     ]
     const doneCount = checklistItems.filter((item) => item.done).length

@@ -4,13 +4,6 @@ import { Link } from 'react-router-dom'
 
 import { EmptyState } from './Feedback'
 
-const INTAKE_OPTIONS = [
-  'September 2026',
-  'January 2027',
-  'May 2027',
-  'September 2027',
-]
-
 export default function AvailableCoursesGrid({
   courses = [],
   universities = [],
@@ -53,6 +46,11 @@ export default function AvailableCoursesGrid({
     [courses],
   )
 
+  const intakes = useMemo(
+    () => [...new Set(courses.map((course) => course.intake).filter(Boolean))],
+    [courses],
+  )
+
   const filteredCourses = useMemo(() => {
     const query = search.trim().toLowerCase()
     return courses.filter((course) => {
@@ -64,6 +62,8 @@ export default function AvailableCoursesGrid({
         !stateFilter || String(course.university_state || '') === stateFilter
       const matchesLevel =
         !levelFilter || String(course.qualification_level || '') === levelFilter
+      const matchesIntake =
+        !intakeFilter || String(course.intake || '') === intakeFilter
       const matchesQuery =
         !query ||
         [
@@ -74,15 +74,23 @@ export default function AvailableCoursesGrid({
           course.university_state,
           course.university_country,
           course.qualification_level,
+          course.intake,
           course.course_details,
         ]
           .filter(Boolean)
           .join(' ')
           .toLowerCase()
           .includes(query)
-      return matchesUniversity && matchesCountry && matchesState && matchesLevel && matchesQuery
+      return (
+        matchesUniversity &&
+        matchesCountry &&
+        matchesState &&
+        matchesLevel &&
+        matchesIntake &&
+        matchesQuery
+      )
     })
-  }, [courses, search, universityFilter, countryFilter, stateFilter, levelFilter])
+  }, [courses, search, universityFilter, countryFilter, stateFilter, levelFilter, intakeFilter])
 
   return (
     <section className="panel list-panel">
@@ -166,7 +174,7 @@ export default function AvailableCoursesGrid({
           onChange={(event) => setIntakeFilter(event.target.value)}
         >
           <option value="">All intakes</option>
-          {INTAKE_OPTIONS.map((intake) => (
+          {intakes.map((intake) => (
             <option key={intake} value={intake}>
               {intake}
             </option>
@@ -180,9 +188,11 @@ export default function AvailableCoursesGrid({
             const isOpen = course.is_open !== false && Number(course.seat_available) > 0
             const closedLabel = course.closed_reason || 'Closed'
             const appliedIntakes = course.applied_intakes || []
-            const appliedForSelectedIntake = intakeFilter
+            const courseIntake = course.intake || ''
+            const targetIntake = intakeFilter || courseIntake
+            const appliedForSelectedIntake = targetIntake
               ? appliedIntakes.some(
-                  (item) => item.trim().toLowerCase() === intakeFilter.trim().toLowerCase(),
+                  (item) => item.trim().toLowerCase() === targetIntake.trim().toLowerCase(),
                 )
               : false
             const hasAnyApplication =
@@ -195,7 +205,7 @@ export default function AvailableCoursesGrid({
               university: String(course.university_id),
               course: String(course.course_id),
             })
-            if (intakeFilter) applyParams.set('intake', intakeFilter)
+            if (targetIntake) applyParams.set('intake', targetIntake)
 
             return (
               <article className="course-card" key={course.course_id}>
@@ -229,6 +239,9 @@ export default function AvailableCoursesGrid({
                   <span>
                     <Users size={14} /> {course.seat_available} seats
                   </span>
+                  {courseIntake && (
+                    <span>Intake: {courseIntake}</span>
+                  )}
                   <span>
                     <Calendar size={14} /> {course.application_start_date} → {course.application_end_date}
                   </span>
@@ -236,7 +249,7 @@ export default function AvailableCoursesGrid({
 
                 <div className="course-card-footer">
                   {appliedForSelectedIntake ? (
-                    <span className="course-applied-pill">Applied ({intakeFilter})</span>
+                    <span className="course-applied-pill">Applied ({targetIntake})</span>
                   ) : hasAnyApplication ? (
                     <span className="course-applied-pill">
                       Applied{appliedIntakes.length ? ` (${appliedIntakes.join(', ')})` : ''}

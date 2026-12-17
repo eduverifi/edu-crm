@@ -11,6 +11,7 @@ import {
   getCatalogCourses,
   getCatalogUniversities,
 } from '../services/applicationService'
+import { getCourses } from '../services/universityService'
 
 const pageSize = 10
 
@@ -32,6 +33,7 @@ export default function ApplicationsPage() {
   const [universities, setUniversities] = useState([])
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [courseFilter, setCourseFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -42,7 +44,7 @@ export default function ApplicationsPage() {
     try {
       const [appList, courseList, uniList] = await Promise.all([
         getApplications(),
-        canApply ? getCatalogCourses() : Promise.resolve([]),
+        canApply ? getCatalogCourses() : isUniversity ? getCourses() : Promise.resolve([]),
         canApply ? getCatalogUniversities() : Promise.resolve([]),
       ])
       setApplications(appList)
@@ -53,23 +55,55 @@ export default function ApplicationsPage() {
     } finally {
       setLoading(false)
     }
-  }, [canApply])
+  }, [canApply, isUniversity])
 
   useEffect(() => {
     load()
   }, [load])
 
-  const statusCounts = useMemo(() => {
-    const counts = { all: applications.length }
+  const universityCourses = useMemo(() => {
+    if (!isUniversity) return []
+    const byId = new Map()
+    for (const course of courses) {
+      byId.set(String(course.course_id), {
+        id: String(course.course_id),
+        name: course.course_name,
+        intake: course.intake || '',
+        count: 0,
+      })
+    }
     for (const app of applications) {
+      const key = String(app.course || '')
+      if (!key) continue
+      if (!byId.has(key)) {
+        byId.set(key, {
+          id: key,
+          name: app.course_name || `Course #${key}`,
+          intake: app.intake || '',
+          count: 0,
+        })
+      }
+      byId.get(key).count += 1
+    }
+    return [...byId.values()]
+  }, [isUniversity, courses, applications])
+
+  const courseScopedApplications = useMemo(() => {
+    if (!isUniversity || courseFilter === 'all') return applications
+    return applications.filter((app) => String(app.course) === String(courseFilter))
+  }, [applications, isUniversity, courseFilter])
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: courseScopedApplications.length }
+    for (const app of courseScopedApplications) {
       counts[app.application_status] = (counts[app.application_status] || 0) + 1
     }
     return counts
-  }, [applications])
+  }, [courseScopedApplications])
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return applications.filter((application) => {
+    return courseScopedApplications.filter((application) => {
       const matchesStatus = status === 'all' || application.application_status === status
       const matchesSearch =
         !query ||
@@ -87,7 +121,7 @@ export default function ApplicationsPage() {
           .includes(query)
       return matchesStatus && matchesSearch
     })
-  }, [applications, search, status])
+  }, [courseScopedApplications, search, status])
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
@@ -132,23 +166,61 @@ export default function ApplicationsPage() {
 
       <section className="panel list-panel">
         {isUniversity && (
-          <div className="quick-status-pills" style={{ marginBottom: '14px' }} role="tablist" aria-label="Application queue tabs">
-            {UNIVERSITY_TABS.map(([tabKey, label]) => (
-              <button
-                key={tabKey}
-                type="button"
-                role="tab"
-                aria-selected={status === tabKey}
-                className={`status-pill-btn${status === tabKey ? ' active' : ''}`}
-                onClick={() => {
-                  setStatus(tabKey)
-                  setPage(1)
-                }}
+          <>
+            {universityCourses.length > 0 && (
+              <div
+                className="quick-status-pills"
+                style={{ marginBottom: '12px' }}
+                role="tablist"
+                aria-label="Course-wise applications"
               >
-                {label} ({statusCounts[tabKey] || 0})
-              </button>
-            ))}
-          </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={courseFilter === 'all'}
+                  className={`status-pill-btn${courseFilter === 'all' ? ' active' : ''}`}
+                  onClick={() => {
+                    setCourseFilter('all')
+                    setPage(1)
+                  }}
+                >
+                  All Courses ({applications.length})
+                </button>
+                {universityCourses.map((courseItem) => (
+                  <button
+                    key={courseItem.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={courseFilter === courseItem.id}
+                    className={`status-pill-btn${courseFilter === courseItem.id ? ' active' : ''}`}
+                    onClick={() => {
+                      setCourseFilter(courseItem.id)
+                      setPage(1)
+                    }}
+                  >
+                    {courseItem.name} ({courseItem.count})
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="quick-status-pills" style={{ marginBottom: '14px' }} role="tablist" aria-label="Application queue tabs">
+              {UNIVERSITY_TABS.map(([tabKey, label]) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={status === tabKey}
+                  className={`status-pill-btn${status === tabKey ? ' active' : ''}`}
+                  onClick={() => {
+                    setStatus(tabKey)
+                    setPage(1)
+                  }}
+                >
+                  {label} ({statusCounts[tabKey] || 0})
+                </button>
+              ))}
+            </div>
+          </>
         )}
 
         <div className="list-toolbar">
@@ -164,6 +236,24 @@ export default function ApplicationsPage() {
               value={search}
             />
           </div>
+          {isUniversity && universityCourses.length > 0 && (
+            <select
+              aria-label="Filter by course"
+              className="toolbar-select"
+              onChange={(event) => {
+                setCourseFilter(event.target.value)
+                setPage(1)
+              }}
+              value={courseFilter}
+            >
+              <option value="all">All courses ({applications.length})</option>
+              {universityCourses.map((courseItem) => (
+                <option key={courseItem.id} value={courseItem.id}>
+                  {courseItem.name} ({courseItem.count})
+                </option>
+              ))}
+            </select>
+          )}
           {!isUniversity && (
             <select
               aria-label="Filter by status"

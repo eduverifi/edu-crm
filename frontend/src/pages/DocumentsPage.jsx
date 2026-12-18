@@ -170,7 +170,7 @@ export default function DocumentsPage() {
   const [actionError, setActionError] = useState('')
 
   const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState(validInitialCategory || 'ALL')
+  const [categoryFilter, setCategoryFilter] = useState(validInitialCategory || 'IDENTITY')
   const [statusFilter, setStatusFilter] = useState(isAgency ? 'PENDING' : 'ALL')
 
   const [showUpload, setShowUpload] = useState(false)
@@ -223,12 +223,24 @@ export default function DocumentsPage() {
 
   function selectCategoryTab(nextCategory) {
     setCategoryFilter(nextCategory)
+    if (nextCategory !== 'ALL') {
+      setCategory(nextCategory)
+      setDetails(nextCategory === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+    }
     if (nextCategory === 'ALL') {
       searchParams.delete('category')
     } else {
       searchParams.set('category', nextCategory)
     }
     setSearchParams(searchParams, { replace: true })
+  }
+
+  function openUploadForCategory(targetCategory) {
+    const chosen = targetCategory && targetCategory !== 'ALL' ? targetCategory : category
+    setCategory(chosen)
+    setDetails(chosen === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+    setActionError('')
+    setShowUpload(true)
   }
 
   const filteredDocuments = useMemo(() => {
@@ -690,15 +702,6 @@ export default function DocumentsPage() {
           role="tablist"
           aria-label="Document category tabs"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={categoryFilter === 'ALL'}
-            className={`status-pill-btn${categoryFilter === 'ALL' ? ' active' : ''}`}
-            onClick={() => selectCategoryTab('ALL')}
-          >
-            All Categories ({documents.length})
-          </button>
           {CATEGORIES.map(([value, label]) => (
             <button
               key={value}
@@ -711,6 +714,39 @@ export default function DocumentsPage() {
               {label} ({categoryCounts[value] || 0})
             </button>
           ))}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={categoryFilter === 'ALL'}
+            className={`status-pill-btn${categoryFilter === 'ALL' ? ' active' : ''}`}
+            onClick={() => selectCategoryTab('ALL')}
+          >
+            All Categories ({documents.length})
+          </button>
+        </div>
+
+        <div className="panel-heading" style={{ marginBottom: '12px' }}>
+          <div>
+            <h2>
+              {categoryFilter === 'ALL'
+                ? 'All Uploaded Documents'
+                : `${categoryLabel[categoryFilter] || categoryFilter} Documents`}
+            </h2>
+            <p>
+              {categoryFilter === 'ALL'
+                ? 'Viewing documents across all categories.'
+                : `Showing uploaded files under ${categoryLabel[categoryFilter] || categoryFilter}.`}
+            </p>
+          </div>
+          {canUploadOrEdit && categoryFilter !== 'ALL' && (
+            <button
+              className="secondary-button compact-button"
+              type="button"
+              onClick={() => openUploadForCategory(categoryFilter)}
+            >
+              <Plus size={15} /> Upload {categoryLabel[categoryFilter] || 'Document'}
+            </button>
+          )}
         </div>
 
         <div className="list-toolbar">
@@ -723,17 +759,6 @@ export default function DocumentsPage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <select
-            aria-label="Filter by category"
-            className="toolbar-select"
-            value={categoryFilter}
-            onChange={(e) => selectCategoryTab(e.target.value)}
-          >
-            <option value="ALL">All categories ({documents.length})</option>
-            {CATEGORIES.map(([value, label]) => (
-              <option key={value} value={value}>{label} ({categoryCounts[value] || 0})</option>
-            ))}
-          </select>
           <select
             aria-label="Filter by verification status"
             className="toolbar-select"
@@ -754,8 +779,8 @@ export default function DocumentsPage() {
               <thead>
                 <tr>
                   <th>Document</th>
-                  <th>Category</th>
-                  <th>Student</th>
+                  {categoryFilter === 'ALL' && <th>Category</th>}
+                  {!isStudent && <th>Student</th>}
                   <th>Uploaded</th>
                   <th>Size</th>
                   <th>Upload & Verification Status</th>
@@ -780,8 +805,12 @@ export default function DocumentsPage() {
                         </span>
                       </span>
                     </td>
-                    <td>{categoryLabel[doc.document_category] || doc.document_category}</td>
-                    <td>{doc.student_name || (doc.student ? `Student #${doc.student}` : '—')}</td>
+                    {categoryFilter === 'ALL' && (
+                      <td>{categoryLabel[doc.document_category] || doc.document_category}</td>
+                    )}
+                    {!isStudent && (
+                      <td>{doc.student_name || (doc.student ? `Student #${doc.student}` : '—')}</td>
+                    )}
                     <td>
                       <div>{formatUploadDate(doc.uploaded_at || doc.created_at)}</div>
                       {doc.application_number && (
@@ -939,13 +968,30 @@ export default function DocumentsPage() {
           </div>
         ) : (
           <EmptyState
-            title={documents.length ? 'No matching documents' : 'No documents uploaded yet'}
+            title={
+              categoryFilter !== 'ALL'
+                ? `No ${categoryLabel[categoryFilter] || categoryFilter} documents`
+                : documents.length
+                  ? 'No matching documents'
+                  : 'No documents uploaded yet'
+            }
             description={
-              documents.length
-                ? 'Try clearing your search, category, or status filter.'
-                : isStudent
-                  ? 'Upload your first document using the button above.'
-                  : 'No documents are available for your account yet.'
+              documents.length && (search.trim() || statusFilter !== 'ALL')
+                ? 'Try clearing your search or status filter, or switch to another category tab.'
+                : canUploadOrEdit
+                  ? `Upload a ${categoryFilter !== 'ALL' ? (categoryLabel[categoryFilter] || '').toLowerCase() : ''} document using the button below.`
+                  : 'No documents are available in this category yet.'
+            }
+            action={
+              canUploadOrEdit ? (
+                <button
+                  className="primary-button compact-button"
+                  type="button"
+                  onClick={() => openUploadForCategory(categoryFilter)}
+                >
+                  <Plus size={15} /> Upload {categoryFilter !== 'ALL' ? (categoryLabel[categoryFilter] || 'Document') : 'Document'}
+                </button>
+              ) : null
             }
           />
         )}

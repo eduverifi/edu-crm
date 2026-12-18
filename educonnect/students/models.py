@@ -247,7 +247,13 @@ class EducationRecord(models.Model):
 
     class EducationLevel(models.TextChoices):
         SECONDARY = "SECONDARY", "Secondary / High School"
+        CERTIFICATE = "CERTIFICATE", "Certificate"
+        DIPLOMA = "DIPLOMA", "Diploma"
+        UNDERGRADUATE = "UNDERGRADUATE", "Undergraduate"
+        POSTGRADUATE = "POSTGRADUATE", "Postgraduate"
+        DOCTORAL = "DOCTORAL", "Doctoral"
         TERTIARY = "TERTIARY", "University / Tertiary"
+        OTHER = "OTHER", "Other"
 
     student = models.ForeignKey(
         Student,

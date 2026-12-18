@@ -38,6 +38,7 @@ class Document(models.Model):
     class DocumentCategory(models.TextChoices):
         IDENTITY = "IDENTITY", "Identity"
         ENGLISH_TEST = "ENGLISH_TEST", "English Test"
+        EDUCATION = "EDUCATION", "Education"
         SECONDARY_EDUCATION = "SECONDARY_EDUCATION", "Secondary Education"
         TERTIARY_EDUCATION = "TERTIARY_EDUCATION", "Tertiary Education"
         WORK_EXPERIENCE = "WORK_EXPERIENCE", "Work Experience"

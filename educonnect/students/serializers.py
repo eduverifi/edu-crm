@@ -394,7 +394,7 @@ class StudentSerializer(serializers.ModelSerializer):
             document_category="IDENTITY",
         ).exists()
         has_education_doc = has_education or obj.documents.filter(
-            document_category__in=["SECONDARY_EDUCATION", "TERTIARY_EDUCATION"],
+            document_category__in=["EDUCATION", "SECONDARY_EDUCATION", "TERTIARY_EDUCATION"],
         ).exists()
         has_verified_document = obj.documents.filter(verification_status="VERIFIED").exists()
         return {
@@ -592,14 +592,22 @@ class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         if "qualification_name" in attrs:
             attrs["qualification_name"] = qualification
 
+        if not level:
+            raise serializers.ValidationError({"education_level": "Education level is required."})
         if level == EducationRecord.EducationLevel.SECONDARY and not school_name:
             raise serializers.ValidationError({"school_name": "School name is required."})
-        if level == EducationRecord.EducationLevel.TERTIARY and not institution_name:
-            raise serializers.ValidationError({"institution_name": "Institution name is required."})
         if level in {
-            EducationRecord.EducationLevel.SECONDARY,
+            EducationRecord.EducationLevel.CERTIFICATE,
+            EducationRecord.EducationLevel.DIPLOMA,
+            EducationRecord.EducationLevel.UNDERGRADUATE,
+            EducationRecord.EducationLevel.POSTGRADUATE,
+            EducationRecord.EducationLevel.DOCTORAL,
             EducationRecord.EducationLevel.TERTIARY,
-        } and not qualification:
+        } and not institution_name:
+            raise serializers.ValidationError({"institution_name": "Institution name is required."})
+        if level == EducationRecord.EducationLevel.OTHER and not (institution_name or school_name):
+            raise serializers.ValidationError({"institution_name": "Institution or school name is required."})
+        if not qualification:
             raise serializers.ValidationError({"qualification_name": "Qualification is required."})
 
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))

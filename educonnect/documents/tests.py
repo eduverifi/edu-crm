@@ -694,3 +694,66 @@ class DocumentAPITests(TestCase):
         self.assertEqual(download_res.status_code, status.HTTP_200_OK)
         self.assertTrue(download_res.headers["Content-Disposition"].startswith("attachment"))
         download_res.close()
+
+    def test_unified_education_category_supports_all_education_levels(self):
+        missing_level = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "EDUCATION",
+                "document_name": "Missing Level Cert",
+                "document_file": self.create_pdf_file("edu_missing.pdf"),
+                "details": json.dumps({"institution_name": "State Univ", "qualification_name": "BSc"}),
+            },
+            format="multipart",
+        )
+        self.assertEqual(missing_level.status_code, status.HTTP_400_BAD_REQUEST)
+
+        ug_res = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "EDUCATION",
+                "document_name": "BSc Degree",
+                "document_file": self.create_pdf_file("bsc.pdf"),
+                "details": json.dumps(
+                    {
+                        "education_level": "UNDERGRADUATE",
+                        "institution_name": "State University",
+                        "qualification_name": "BSc Computer Science",
+                    },
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(ug_res.status_code, status.HTTP_201_CREATED, ug_res.data)
+        self.assertTrue(
+            EducationRecord.objects.filter(
+                student=self.student,
+                education_level=EducationRecord.EducationLevel.UNDERGRADUATE,
+                institution_name="State University",
+            ).exists(),
+        )
+
+        sec_res = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "EDUCATION",
+                "document_name": "High School Certificate",
+                "document_file": self.create_pdf_file("hsc.pdf"),
+                "details": json.dumps(
+                    {
+                        "education_level": "SECONDARY",
+                        "school_name": "Central High School",
+                        "qualification_name": "Grade 12",
+                    },
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(sec_res.status_code, status.HTTP_201_CREATED, sec_res.data)
+        self.assertTrue(
+            EducationRecord.objects.filter(
+                student=self.student,
+                education_level=EducationRecord.EducationLevel.SECONDARY,
+                school_name="Central High School",
+            ).exists(),
+        )

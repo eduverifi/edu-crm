@@ -130,6 +130,7 @@ export default function StudentProfilePage() {
     checklist.education ||
       checklist.education_document ||
       documents.some((doc) =>
+        doc.document_category === 'EDUCATION' ||
         doc.document_category === 'SECONDARY_EDUCATION' ||
         doc.document_category === 'TERTIARY_EDUCATION',
       ),
@@ -153,7 +154,7 @@ export default function StudentProfilePage() {
       key: 'education',
       label: '3. Education Details',
       done: hasEducationDoc,
-      to: '/documents?category=TERTIARY_EDUCATION',
+      to: '/documents?category=EDUCATION',
       action: hasEducationDoc ? 'View Education docs' : 'Upload Education',
     },
   ]

@@ -269,6 +269,10 @@ class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
             "english_test_record",
             EnglishTestSerializer,
         ),
+        Document.DocumentCategory.EDUCATION: (
+            "education_record",
+            EducationRecordSerializer,
+        ),
         Document.DocumentCategory.SECONDARY_EDUCATION: (
             "education_record",
             EducationRecordSerializer,
@@ -384,7 +388,12 @@ class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
                     "details": "Verification information must be entered through document review."
                 })
 
-        # Match the education level to the selected category.
+        if category == Document.DocumentCategory.EDUCATION and not details.get("education_level"):
+            raise serializers.ValidationError({
+                "details": "Education documents require an education_level.",
+            })
+
+        # Match the education level to the legacy selected category.
         if category == Document.DocumentCategory.SECONDARY_EDUCATION:
             if details.get("education_level") not in (None, "", "SECONDARY"):
                 raise serializers.ValidationError({

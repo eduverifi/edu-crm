@@ -153,9 +153,9 @@ export default function DashboardPage() {
         step: 'Step 3',
         key: 'education',
         label: '3. Education Details',
-        description: 'Upload your secondary or tertiary education transcripts and records.',
+        description: 'Upload your education certificates, transcripts, and records.',
         done: Boolean(checklist.education || checklist.education_document),
-        to: '/documents?category=TERTIARY_EDUCATION',
+        to: '/documents?category=EDUCATION',
         actionLabel: (checklist.education || checklist.education_document) ? 'View Education Docs' : 'Upload Education',
       },
     ]

@@ -1,5 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, Eye, FileCheck2, Lock, Plus, Search, Trash2, Upload } from 'lucide-react'
+import {
+  BookOpen,
+  Briefcase,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Eye,
+  FileText,
+  FolderOpen,
+  GraduationCap,
+  Lock,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  Star,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
 import DocumentPreviewModal from '../components/DocumentPreviewModal'
@@ -19,16 +38,58 @@ import { getStudents } from '../services/studentService'
 
 const CATEGORIES = [
   ['IDENTITY', 'Identity'],
+  ['EDUCATION', 'Education'],
   ['ENGLISH_TEST', 'English Test'],
-  ['SECONDARY_EDUCATION', 'Secondary Education'],
-  ['TERTIARY_EDUCATION', 'Tertiary Education'],
   ['WORK_EXPERIENCE', 'Work Experience'],
   ['SUPPORTING', 'Supporting Documents'],
   ['ADDITIONAL_SUPPORTING', 'Additional Supporting Documents'],
   ['OTHER', 'Other'],
 ]
 
-const categoryLabel = Object.fromEntries(CATEGORIES)
+const EDUCATION_CATEGORY_VALUES = new Set([
+  'EDUCATION',
+  'SECONDARY_EDUCATION',
+  'TERTIARY_EDUCATION',
+])
+
+const EDUCATION_LEVEL_OPTIONS = [
+  ['', 'Choose education level'],
+  ['SECONDARY', 'Secondary / High School'],
+  ['CERTIFICATE', 'Certificate'],
+  ['DIPLOMA', 'Diploma'],
+  ['UNDERGRADUATE', 'Undergraduate'],
+  ['POSTGRADUATE', 'Postgraduate'],
+  ['DOCTORAL', 'Doctoral'],
+  ['OTHER', 'Other'],
+]
+
+const categoryLabel = {
+  ...Object.fromEntries(CATEGORIES),
+  SECONDARY_EDUCATION: 'Education (Secondary)',
+  TERTIARY_EDUCATION: 'Education (Tertiary)',
+}
+
+const CATEGORY_META = {
+  IDENTITY: { icon: Shield, description: 'Documents related to your identity' },
+  EDUCATION: { icon: GraduationCap, description: 'Academic certificates, transcripts, and degrees' },
+  ENGLISH_TEST: { icon: BookOpen, description: 'English proficiency test score reports' },
+  WORK_EXPERIENCE: { icon: Briefcase, description: 'Employment and experience letters' },
+  SUPPORTING: { icon: FileText, description: 'General supporting application files' },
+  ADDITIONAL_SUPPORTING: { icon: Star, description: 'Extra supporting statements and references' },
+  OTHER: { icon: MoreHorizontal, description: 'Miscellaneous uploaded documents' },
+}
+
+function getFileTypeTag(filename) {
+  const ext = String(filename || '').split('.').pop()?.toLowerCase() || ''
+  if (ext === 'pdf') return 'PDF'
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return 'IMG'
+  return 'DOC'
+}
+
+function normalizeCategoryKey(categoryValue) {
+  if (EDUCATION_CATEGORY_VALUES.has(categoryValue)) return 'EDUCATION'
+  return categoryValue
+}
 
 const DOCUMENT_DETAIL_FIELDS = {
   IDENTITY: [
@@ -75,30 +136,18 @@ const DOCUMENT_DETAIL_FIELDS = {
     { key: 'speaking_score', label: 'Speaking score', type: 'number', step: '0.01', min: '0' },
   ],
 
-  SECONDARY_EDUCATION: [
-    { key: 'country_of_study', label: 'Country of study', type: 'select', options: countryOptions },
-    { key: 'school_name', label: 'School name', required: true },
-    { key: 'qualification_name', label: 'Qualification', required: true },
-    { key: 'field_of_study', label: 'Field of study' },
-    { key: 'start_date', label: 'Start date', type: 'date' },
+  EDUCATION: [
     {
-      key: 'completed_status',
-      label: 'Completed',
+      key: 'education_level',
+      label: 'Education level',
       type: 'select',
-      options: [
-        ['', 'Choose status'],
-        ['true', 'Yes'],
-        ['false', 'No'],
-      ],
+      required: true,
+      options: EDUCATION_LEVEL_OPTIONS,
     },
-    { key: 'completion_date', label: 'Completion date', type: 'date' },
-    { key: 'grade_percentage_score', label: 'Percentage / grade' },
-    { key: 'gpa_cgpa_final_grade', label: 'GPA / final grade' },
-  ],
-
-  TERTIARY_EDUCATION: [
-    { key: 'institution_name', label: 'Institution name', required: true },
-    { key: 'institution_country', label: 'Institution country', type: 'select', options: countryOptions },
+    { key: 'country_of_study', label: 'Country of study', type: 'select', options: countryOptions, whenLevel: 'SECONDARY' },
+    { key: 'school_name', label: 'School name', required: true, whenLevel: 'SECONDARY' },
+    { key: 'institution_name', label: 'Institution name', required: true, whenNotLevel: 'SECONDARY' },
+    { key: 'institution_country', label: 'Institution country', type: 'select', options: countryOptions, whenNotLevel: 'SECONDARY' },
     { key: 'qualification_name', label: 'Qualification', required: true },
     { key: 'field_of_study', label: 'Field of study' },
     { key: 'start_date', label: 'Start date', type: 'date' },
@@ -160,7 +209,7 @@ export default function DocumentsPage() {
   const isAgency = role === 'AGENT'
   const canUploadOrEdit = isStudent || isAgency
 
-  const initialCategoryParam = searchParams.get('category') || ''
+  const initialCategoryParam = normalizeCategoryKey(searchParams.get('category') || '')
   const validInitialCategory = VALID_CATEGORIES.has(initialCategoryParam) ? initialCategoryParam : ''
 
   const [documents, setDocuments] = useState([])
@@ -172,6 +221,7 @@ export default function DocumentsPage() {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState(validInitialCategory || 'IDENTITY')
   const [statusFilter, setStatusFilter] = useState(isAgency ? 'PENDING' : 'ALL')
+  const [expandedAccordions, setExpandedAccordions] = useState(() => new Set())
 
   const [showUpload, setShowUpload] = useState(false)
   const [studentId, setStudentId] = useState('')
@@ -214,8 +264,9 @@ export default function DocumentsPage() {
   const categoryCounts = useMemo(() => {
     const counts = Object.fromEntries(CATEGORIES.map(([key]) => [key, 0]))
     for (const doc of documents) {
-      if (doc.document_category && counts[doc.document_category] !== undefined) {
-        counts[doc.document_category] += 1
+      const normalizedKey = normalizeCategoryKey(doc.document_category)
+      if (normalizedKey && counts[normalizedKey] !== undefined) {
+        counts[normalizedKey] += 1
       }
     }
     return counts
@@ -243,10 +294,18 @@ export default function DocumentsPage() {
     setShowUpload(true)
   }
 
-  const filteredDocuments = useMemo(() => {
+  function toggleAccordion(catKey) {
+    setExpandedAccordions((current) => {
+      const next = new Set(current)
+      if (next.has(catKey)) next.delete(catKey)
+      else next.add(catKey)
+      return next
+    })
+  }
+
+  const baseFilteredDocuments = useMemo(() => {
     const query = search.trim().toLowerCase()
     return documents.filter((doc) => {
-      const matchesCategory = categoryFilter === 'ALL' || doc.document_category === categoryFilter
       const matchesStatus = statusFilter === 'ALL' || doc.verification_status === statusFilter
       const matchesQuery =
         !query ||
@@ -255,9 +314,23 @@ export default function DocumentsPage() {
           .join(' ')
           .toLowerCase()
           .includes(query)
-      return matchesCategory && matchesStatus && matchesQuery
+      return matchesStatus && matchesQuery
     })
-  }, [documents, search, categoryFilter, statusFilter])
+  }, [documents, search, statusFilter])
+
+  const filteredByCategory = useMemo(() => {
+    const grouped = Object.fromEntries(CATEGORIES.map(([key]) => [key, []]))
+    for (const doc of baseFilteredDocuments) {
+      const key = normalizeCategoryKey(doc.document_category)
+      if (grouped[key]) grouped[key].push(doc)
+    }
+    return grouped
+  }, [baseFilteredDocuments])
+
+  const filteredDocuments = useMemo(() => {
+    if (categoryFilter === 'ALL') return baseFilteredDocuments
+    return filteredByCategory[categoryFilter] || []
+  }, [baseFilteredDocuments, filteredByCategory, categoryFilter])
 
   async function handleUpload(event) {
     event.preventDefault()
@@ -268,6 +341,10 @@ export default function DocumentsPage() {
     }
     const categoryFields = DOCUMENT_DETAIL_FIELDS[category] || []
     for (const field of categoryFields) {
+      if (category === 'EDUCATION') {
+        if (field.whenLevel && details.education_level !== field.whenLevel) continue
+        if (field.whenNotLevel && details.education_level === field.whenNotLevel) continue
+      }
       const isConditionallyRequired =
         category === 'IDENTITY' &&
         field.key === 'issuing_country' &&
@@ -306,7 +383,7 @@ export default function DocumentsPage() {
       }
     }
     if (
-      (category === 'SECONDARY_EDUCATION' || category === 'TERTIARY_EDUCATION') &&
+      EDUCATION_CATEGORY_VALUES.has(category) &&
       details.start_date &&
       details.completion_date &&
       details.completion_date < details.start_date
@@ -437,15 +514,259 @@ export default function DocumentsPage() {
   if (loading) return <LoadingState label="Loading documents…" />
   if (error) return <ErrorState message={error} onRetry={() => loadAll()} />
 
+  function renderDocumentTable(docsList, { showCategoryColumn = false, emptyCategory = 'ALL' } = {}) {
+    if (!docsList.length) {
+      return (
+        <EmptyState
+          title={
+            emptyCategory !== 'ALL'
+              ? `No ${categoryLabel[emptyCategory] || emptyCategory} documents`
+              : documents.length
+                ? 'No matching documents'
+                : 'No documents uploaded yet'
+          }
+          description={
+            documents.length && (search.trim() || statusFilter !== 'ALL')
+              ? 'Try clearing your search or status filter, or switch to another category tab.'
+              : canUploadOrEdit
+                ? `Upload a ${emptyCategory !== 'ALL' ? (categoryLabel[emptyCategory] || '').toLowerCase() : ''} document using the button below.`
+                : 'No documents are available in this category yet.'
+          }
+          action={
+            canUploadOrEdit ? (
+              <button
+                className="primary-button compact-button"
+                type="button"
+                onClick={() => openUploadForCategory(emptyCategory)}
+              >
+                <Plus size={15} /> Upload {emptyCategory !== 'ALL' ? (categoryLabel[emptyCategory] || 'Document') : 'Document'}
+              </button>
+            ) : null
+          }
+        />
+      )
+    }
+
+    return (
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Document Name</th>
+              {showCategoryColumn && <th>Category</th>}
+              {!isStudent && <th>Student</th>}
+              <th>Uploaded On</th>
+              <th>Size</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {docsList.map((doc) => {
+              const isLockedByApplication = Boolean(
+                doc.application &&
+                  doc.application_status &&
+                  !EDITABLE_APPLICATION_STATUSES.has(doc.application_status),
+              )
+              const fileTag = getFileTypeTag(doc.original_filename || doc.document_name)
+              return (
+                <tr key={doc.id}>
+                  <td>
+                    <span className="application-cell">
+                      <span className={`doc-file-badge ${fileTag === 'PDF' ? 'is-pdf' : 'is-img'}`}>
+                        {fileTag}
+                      </span>
+                      <span>
+                        <strong>{doc.original_filename || doc.document_name}</strong>
+                        <small>{doc.document_name}</small>
+                      </span>
+                    </span>
+                  </td>
+                  {showCategoryColumn && (
+                    <td>
+                      <span className="doc-cat-pill">
+                        {categoryLabel[doc.document_category] || doc.document_category}
+                      </span>
+                    </td>
+                  )}
+                  {!isStudent && (
+                    <td>{doc.student_name || (doc.student ? `Student #${doc.student}` : '—')}</td>
+                  )}
+                  <td>
+                    <div>{formatUploadDate(doc.uploaded_at || doc.created_at)}</div>
+                    {doc.application_number && (
+                      <small style={{ color: '#64748b' }}>App: {doc.application_number}</small>
+                    )}
+                    {isLockedByApplication && (
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: '#475569',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          marginTop: '3px',
+                        }}
+                        title="Locked while attached to a submitted or reviewed application"
+                      >
+                        <Lock size={12} /> Locked ({doc.application_status.replaceAll('_', ' ')})
+                      </div>
+                    )}
+                  </td>
+                  <td>{formatBytes(doc.file_size)}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="status-badge status-ready" style={{ fontSize: '11px' }}>Uploaded</span>
+                      <StatusBadge status={doc.verification_status?.toLowerCase()} />
+                    </div>
+                    {(doc.verified_by_name || doc.verified_by_agency_name) && (
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                        By: {doc.verified_by_agency_name || doc.verified_by_name || 'Agency'}
+                        {doc.verified_by_agency_name && doc.verified_by_name ? ` (${doc.verified_by_name})` : ''}
+                      </div>
+                    )}
+                    {doc.review_comments && (
+                      <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '2px' }}>
+                        Note: {doc.review_comments}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <div className="doc-row-actions">
+                      <button
+                        type="button"
+                        className="secondary-button compact-button"
+                        onClick={() => setPreviewDoc(doc)}
+                        title="Preview document before downloading"
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                      <a
+                        className="secondary-button compact-button"
+                        href={getDocumentDownloadUrl(doc.id)}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        <Download size={14} /> Download
+                      </a>
+                      {canUploadOrEdit && !isLockedByApplication && (
+                        <>
+                          <label
+                            className="secondary-button compact-button"
+                            style={{ cursor: 'pointer', margin: 0 }}
+                            title="Replace uploaded file"
+                          >
+                            <RefreshCw size={13} />
+                            {busyId === `replace-${doc.id}` ? 'Replacing…' : 'Replace'}
+                            <input
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              hidden
+                              type="file"
+                              onChange={(e) => {
+                                const nextFile = e.target.files?.[0]
+                                e.target.value = ''
+                                handleReplace(doc.id, nextFile)
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            disabled={busyId === `del-${doc.id}`}
+                            onClick={() => handleDelete(doc.id)}
+                            title="Delete document"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      )}
+                      {isAgency && !isLockedByApplication && (
+                        <>
+                          {doc.verification_status !== 'VERIFIED' && (
+                            <button
+                              type="button"
+                              className="secondary-button compact-button"
+                              disabled={busyId === `verify-${doc.id}`}
+                              onClick={() => handleVerify(doc.id, 'VERIFIED')}
+                            >
+                              Verify
+                            </button>
+                          )}
+                          {doc.verification_status !== 'REJECTED' && (
+                            <button
+                              type="button"
+                              className="secondary-button compact-button"
+                              disabled={busyId === `verify-${doc.id}`}
+                              onClick={() => {
+                                setRejectDocId(doc.id)
+                                setRejectComment('')
+                                setActionError('')
+                              }}
+                            >
+                              Reject
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    {isAgency && !isLockedByApplication && rejectDocId === doc.id && (
+                      <form
+                        onSubmit={(e) => handleRejectSubmit(e, doc.id)}
+                        style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}
+                      >
+                        <input
+                          aria-label={`Rejection reason for ${doc.document_name}`}
+                          required
+                          minLength={5}
+                          placeholder="Rejection reason (min 5 chars)"
+                          value={rejectComment}
+                          onChange={(e) => setRejectComment(e.target.value)}
+                          style={{ flex: '1 1 180px' }}
+                        />
+                        <button
+                          type="submit"
+                          className="primary-button compact-button"
+                          disabled={busyId === `verify-${doc.id}`}
+                        >
+                          {busyId === `verify-${doc.id}` ? 'Saving…' : 'Confirm Reject'}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          onClick={() => {
+                            setRejectDocId(null)
+                            setRejectComment('')
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   return (
     <div className="page-stack">
       <section className="page-heading">
         <div>
           <p className="eyebrow">DOCUMENT MANAGEMENT</p>
-          <h1>{isAgency ? 'Document Verification Queue' : 'Documents'}</h1>
+          <h1>
+            {isAgency
+              ? 'Document Verification Queue'
+              : categoryFilter === 'ALL'
+                ? 'Documents'
+                : `${categoryLabel[categoryFilter] || categoryFilter} Documents`}
+          </h1>
           <p className="muted-copy">
             {isStudent
-              ? 'Upload your documents (PDF, JPG, PNG up to 10 MB). Linked agencies verify them before you attach and submit.'
+              ? 'View, preview, upload, replace, and manage your uploaded documents across categories.'
               : isAgency
                 ? 'Review, verify, or reject documents uploaded by your linked students.'
                 : 'View and download documents attached to visible applications.'}
@@ -527,7 +848,14 @@ export default function DocumentsPage() {
                 </div>
 
                 <div className="form-grid">
-                  {DOCUMENT_DETAIL_FIELDS[category].map((field) => {
+                  {DOCUMENT_DETAIL_FIELDS[category]
+                    .filter((field) => {
+                      if (category !== 'EDUCATION') return true
+                      if (field.whenLevel && details.education_level !== field.whenLevel) return false
+                      if (field.whenNotLevel && details.education_level === field.whenNotLevel) return false
+                      return true
+                    })
+                    .map((field) => {
                     const fieldId = `detail-${field.key}`
 
                     if (field.type === 'checkbox') {
@@ -576,12 +904,23 @@ export default function DocumentsPage() {
                             disabled={isDisabled}
                             required={isRequiredField}
                             value={details[field.key] ?? ''}
-                            onChange={(event) =>
-                              setDetails((current) => ({
-                                ...current,
-                                [field.key]: event.target.value,
-                              }))
-                            }
+                            onChange={(event) => {
+                              const nextValue = event.target.value
+                              setDetails((current) => {
+                                if (category === 'EDUCATION' && field.key === 'education_level') {
+                                  const next = { ...current, education_level: nextValue }
+                                  if (nextValue === 'SECONDARY') {
+                                    delete next.institution_name
+                                    delete next.institution_country
+                                  } else {
+                                    delete next.school_name
+                                    delete next.country_of_study
+                                  }
+                                  return next
+                                }
+                                return { ...current, [field.key]: nextValue }
+                              })
+                            }}
                           >
                             {!field.options.some(([value]) => value === '') && (
                               <option value="">Choose an option</option>
@@ -697,64 +1036,12 @@ export default function DocumentsPage() {
       )}
 
       <section className="panel list-panel">
-        <div
-          className="quick-status-pills"
-          role="tablist"
-          aria-label="Document category tabs"
-        >
-          {CATEGORIES.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={categoryFilter === value}
-              className={`status-pill-btn${categoryFilter === value ? ' active' : ''}`}
-              onClick={() => selectCategoryTab(value)}
-            >
-              {label} ({categoryCounts[value] || 0})
-            </button>
-          ))}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={categoryFilter === 'ALL'}
-            className={`status-pill-btn${categoryFilter === 'ALL' ? ' active' : ''}`}
-            onClick={() => selectCategoryTab('ALL')}
-          >
-            All Categories ({documents.length})
-          </button>
-        </div>
-
-        <div className="panel-heading" style={{ marginBottom: '12px' }}>
-          <div>
-            <h2>
-              {categoryFilter === 'ALL'
-                ? 'All Uploaded Documents'
-                : `${categoryLabel[categoryFilter] || categoryFilter} Documents`}
-            </h2>
-            <p>
-              {categoryFilter === 'ALL'
-                ? 'Viewing documents across all categories.'
-                : `Showing uploaded files under ${categoryLabel[categoryFilter] || categoryFilter}.`}
-            </p>
-          </div>
-          {canUploadOrEdit && categoryFilter !== 'ALL' && (
-            <button
-              className="secondary-button compact-button"
-              type="button"
-              onClick={() => openUploadForCategory(categoryFilter)}
-            >
-              <Plus size={15} /> Upload {categoryLabel[categoryFilter] || 'Document'}
-            </button>
-          )}
-        </div>
-
         <div className="list-toolbar">
           <div className="search-field">
             <Search size={18} />
             <input
               aria-label="Search documents"
-              placeholder="Search document name, student, or application…"
+              placeholder="Search documents by name…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -765,7 +1052,7 @@ export default function DocumentsPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
-            <option value="ALL">All statuses</option>
+            <option value="ALL">All Statuses</option>
             <option value="PENDING">Pending verification</option>
             <option value="VERIFIED">Verified</option>
             <option value="REJECTED">Rejected</option>
@@ -773,229 +1060,130 @@ export default function DocumentsPage() {
           <span className="result-count">{filteredDocuments.length} records</span>
         </div>
 
-        {filteredDocuments.length ? (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Document</th>
-                  {categoryFilter === 'ALL' && <th>Category</th>}
-                  {!isStudent && <th>Student</th>}
-                  <th>Uploaded</th>
-                  <th>Size</th>
-                  <th>Upload & Verification Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDocuments.map((doc) => {
-                  const isLockedByApplication = Boolean(
-                    doc.application &&
-                      doc.application_status &&
-                      !EDITABLE_APPLICATION_STATUSES.has(doc.application_status),
-                  )
+        <div
+          className="doc-tabs-bar"
+          role="tablist"
+          aria-label="Document category tabs"
+        >
+          {CATEGORIES.map(([value, label]) => {
+            const TabIcon = CATEGORY_META[value]?.icon || FileText
+            return (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={categoryFilter === value}
+                className={`doc-tab-btn${categoryFilter === value ? ' active' : ''}`}
+                onClick={() => selectCategoryTab(value)}
+              >
+                <TabIcon size={15} />
+                <span>{label} ({categoryCounts[value] || 0})</span>
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={categoryFilter === 'ALL'}
+            className={`doc-tab-btn${categoryFilter === 'ALL' ? ' active' : ''}`}
+            onClick={() => selectCategoryTab('ALL')}
+          >
+            <FolderOpen size={15} />
+            <span>All ({documents.length})</span>
+          </button>
+        </div>
+
+        {categoryFilter === 'ALL' ? (
+          renderDocumentTable(filteredDocuments, { showCategoryColumn: true, emptyCategory: 'ALL' })
+        ) : (
+          <div className="doc-category-card">
+            <div className="doc-category-card-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {(() => {
+                  const ActiveIcon = CATEGORY_META[categoryFilter]?.icon || FileText
                   return (
-                  <tr key={doc.id}>
-                    <td>
-                      <span className="application-cell">
-                        <span className="record-avatar record-avatar-blue"><FileCheck2 size={17} /></span>
-                        <span>
-                          <strong>{doc.document_name}</strong>
-                          <small>{doc.original_filename || 'Stored file'}</small>
-                        </span>
+                    <span className="doc-cat-icon-box">
+                      <ActiveIcon size={18} />
+                    </span>
+                  )
+                })()}
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '16px' }}>
+                    {categoryLabel[categoryFilter] || categoryFilter} Documents
+                  </h2>
+                  <p className="muted-copy" style={{ margin: 0, fontSize: '13px' }}>
+                    {CATEGORY_META[categoryFilter]?.description || 'Uploaded documents in this category'}
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="doc-count-pill">
+                  {filteredDocuments.length} {filteredDocuments.length === 1 ? 'Document' : 'Documents'}
+                </span>
+                {canUploadOrEdit && (
+                  <button
+                    className="secondary-button compact-button"
+                    type="button"
+                    onClick={() => openUploadForCategory(categoryFilter)}
+                  >
+                    <Plus size={14} /> Upload {categoryLabel[categoryFilter]}
+                  </button>
+                )}
+              </div>
+            </div>
+            {renderDocumentTable(filteredDocuments, {
+              showCategoryColumn: false,
+              emptyCategory: categoryFilter,
+            })}
+          </div>
+        )}
+      </section>
+
+      {categoryFilter !== 'ALL' && (
+        <div className="doc-accordion-stack">
+          {CATEGORIES.filter(([value]) => value !== categoryFilter).map(([value, label]) => {
+            const CatIcon = CATEGORY_META[value]?.icon || FileText
+            const docsInCat = filteredByCategory[value] || []
+            const isExpanded = expandedAccordions.has(value)
+            return (
+              <section className="panel doc-accordion-item" key={value}>
+                <button
+                  type="button"
+                  className="doc-accordion-trigger"
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleAccordion(value)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                    <CatIcon size={17} color="#475569" />
+                    <strong>{label} Documents</strong>
+                    <span className="doc-count-pill">{categoryCounts[value] || 0}</span>
+                  </span>
+                  {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                </button>
+                {isExpanded && (
+                  <div className="doc-accordion-body">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="muted-copy" style={{ fontSize: '13px' }}>
+                        {CATEGORY_META[value]?.description}
                       </span>
-                    </td>
-                    {categoryFilter === 'ALL' && (
-                      <td>{categoryLabel[doc.document_category] || doc.document_category}</td>
-                    )}
-                    {!isStudent && (
-                      <td>{doc.student_name || (doc.student ? `Student #${doc.student}` : '—')}</td>
-                    )}
-                    <td>
-                      <div>{formatUploadDate(doc.uploaded_at || doc.created_at)}</div>
-                      {doc.application_number && (
-                        <small style={{ color: '#64748b' }}>App: {doc.application_number}</small>
-                      )}
-                      {isLockedByApplication && (
-                        <div
-                          style={{
-                            fontSize: '11px',
-                            color: '#475569',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            marginTop: '3px',
-                          }}
-                          title="Locked while attached to a submitted or reviewed application"
-                        >
-                          <Lock size={12} /> Locked ({doc.application_status.replaceAll('_', ' ')})
-                        </div>
-                      )}
-                    </td>
-                    <td>{formatBytes(doc.file_size)}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <span className="status-badge status-ready" style={{ fontSize: '11px' }}>Uploaded</span>
-                        <StatusBadge status={doc.verification_status?.toLowerCase()} />
-                      </div>
-                      {(doc.verified_by_name || doc.verified_by_agency_name) && (
-                        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                          By: {doc.verified_by_agency_name || doc.verified_by_name || 'Agency'}
-                          {doc.verified_by_agency_name && doc.verified_by_name ? ` (${doc.verified_by_name})` : ''}
-                        </div>
-                      )}
-                      {doc.review_comments && (
-                        <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '2px' }}>
-                          Note: {doc.review_comments}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div className="table-actions" style={{ gap: '8px', flexWrap: 'wrap' }}>
+                      {canUploadOrEdit && (
                         <button
                           type="button"
                           className="secondary-button compact-button"
-                          onClick={() => setPreviewDoc(doc)}
-                          title="Preview document before downloading"
+                          onClick={() => openUploadForCategory(value)}
                         >
-                          <Eye size={14} /> View
+                          <Plus size={14} /> Upload {label}
                         </button>
-                        <a
-                          className="secondary-button compact-button"
-                          href={getDocumentDownloadUrl(doc.id)}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        >
-                          <Download size={14} /> Download
-                        </a>
-                        {canUploadOrEdit && !isLockedByApplication && (
-                          <>
-                            <label
-                              className="secondary-button compact-button"
-                              style={{ cursor: 'pointer', margin: 0 }}
-                            >
-                              {busyId === `replace-${doc.id}` ? 'Replacing…' : 'Replace'}
-                              <input
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                hidden
-                                type="file"
-                                onChange={(e) => {
-                                  const nextFile = e.target.files?.[0]
-                                  e.target.value = ''
-                                  handleReplace(doc.id, nextFile)
-                                }}
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              className="secondary-button compact-button"
-                              disabled={busyId === `del-${doc.id}`}
-                              onClick={() => handleDelete(doc.id)}
-                              title="Delete document"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </>
-                        )}
-                        {isAgency && !isLockedByApplication && (
-                          <>
-                            {doc.verification_status !== 'VERIFIED' && (
-                              <button
-                                type="button"
-                                className="secondary-button compact-button"
-                                disabled={busyId === `verify-${doc.id}`}
-                                onClick={() => handleVerify(doc.id, 'VERIFIED')}
-                              >
-                                Verify
-                              </button>
-                            )}
-                            {doc.verification_status !== 'REJECTED' && (
-                              <button
-                                type="button"
-                                className="secondary-button compact-button"
-                                disabled={busyId === `verify-${doc.id}`}
-                                onClick={() => {
-                                  setRejectDocId(doc.id)
-                                  setRejectComment('')
-                                  setActionError('')
-                                }}
-                              >
-                                Reject
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      {isAgency && !isLockedByApplication && rejectDocId === doc.id && (
-                        <form
-                          onSubmit={(e) => handleRejectSubmit(e, doc.id)}
-                          style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}
-                        >
-                          <input
-                            aria-label={`Rejection reason for ${doc.document_name}`}
-                            required
-                            minLength={5}
-                            placeholder="Rejection reason (min 5 chars)"
-                            value={rejectComment}
-                            onChange={(e) => setRejectComment(e.target.value)}
-                            style={{ flex: '1 1 180px' }}
-                          />
-                          <button
-                            type="submit"
-                            className="primary-button compact-button"
-                            disabled={busyId === `verify-${doc.id}`}
-                          >
-                            {busyId === `verify-${doc.id}` ? 'Saving…' : 'Confirm Reject'}
-                          </button>
-                          <button
-                            type="button"
-                            className="secondary-button compact-button"
-                            onClick={() => {
-                              setRejectDocId(null)
-                              setRejectComment('')
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </form>
                       )}
-                    </td>
-                  </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState
-            title={
-              categoryFilter !== 'ALL'
-                ? `No ${categoryLabel[categoryFilter] || categoryFilter} documents`
-                : documents.length
-                  ? 'No matching documents'
-                  : 'No documents uploaded yet'
-            }
-            description={
-              documents.length && (search.trim() || statusFilter !== 'ALL')
-                ? 'Try clearing your search or status filter, or switch to another category tab.'
-                : canUploadOrEdit
-                  ? `Upload a ${categoryFilter !== 'ALL' ? (categoryLabel[categoryFilter] || '').toLowerCase() : ''} document using the button below.`
-                  : 'No documents are available in this category yet.'
-            }
-            action={
-              canUploadOrEdit ? (
-                <button
-                  className="primary-button compact-button"
-                  type="button"
-                  onClick={() => openUploadForCategory(categoryFilter)}
-                >
-                  <Plus size={15} /> Upload {categoryFilter !== 'ALL' ? (categoryLabel[categoryFilter] || 'Document') : 'Document'}
-                </button>
-              ) : null
-            }
-          />
-        )}
-      </section>
+                    </div>
+                    {renderDocumentTable(docsInCat, { showCategoryColumn: false, emptyCategory: value })}
+                  </div>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
 
       <DocumentPreviewModal
         doc={previewDoc}

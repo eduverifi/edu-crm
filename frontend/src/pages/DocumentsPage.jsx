@@ -226,7 +226,7 @@ export default function DocumentsPage() {
   const [showUpload, setShowUpload] = useState(false)
   const [studentId, setStudentId] = useState('')
   const [category, setCategory] = useState(validInitialCategory || 'IDENTITY')
-  const [details, setDetails] = useState({ is_primary_identity_document: true })
+  const [details, setDetails] = useState({})
   const [documentName, setDocumentName] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [file, setFile] = useState(null)
@@ -276,7 +276,7 @@ export default function DocumentsPage() {
     setCategoryFilter(nextCategory)
     if (nextCategory !== 'ALL') {
       setCategory(nextCategory)
-      setDetails(nextCategory === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+      setDetails({})
     }
     if (nextCategory === 'ALL') {
       searchParams.delete('category')
@@ -289,7 +289,7 @@ export default function DocumentsPage() {
   function openUploadForCategory(targetCategory) {
     const chosen = targetCategory && targetCategory !== 'ALL' ? targetCategory : category
     setCategory(chosen)
-    setDetails(chosen === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+    setDetails({})
     setActionError('')
     setShowUpload(true)
   }
@@ -781,7 +781,7 @@ export default function DocumentsPage() {
                 const nextOpen = !open
                 if (nextOpen && categoryFilter !== 'ALL') {
                   setCategory(categoryFilter)
-                  setDetails(categoryFilter === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+                  setDetails({})
                 }
                 return nextOpen
               })
@@ -829,7 +829,7 @@ export default function DocumentsPage() {
                 onChange={(e) => {
                   const nextCat = e.target.value
                   setCategory(nextCat)
-                  setDetails(nextCat === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+                  setDetails({})
                 }}
               >
                 {CATEGORIES.map(([value, label]) => (
@@ -991,34 +991,6 @@ export default function DocumentsPage() {
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
             </label>
-
-            {category === 'IDENTITY' && (
-              <label
-                className="form-field"
-                htmlFor="primary-identity-document"
-                style={{
-                  gridColumn: '1 / -1',
-                  display: 'flex',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: '10px',
-                }}
-              >
-                <input
-                  id="primary-identity-document"
-                  type="checkbox"
-                  checked={Boolean(details.is_primary_identity_document)}
-                  onChange={(event) =>
-                    setDetails((current) => ({
-                      ...current,
-                      is_primary_identity_document: event.target.checked,
-                    }))
-                  }
-                  style={{ width: 'auto' }}
-                />
-                <span>Make this the student's primary identity document</span>
-              </label>
-            )}
           </div>
           <div className="form-actions">
             <button

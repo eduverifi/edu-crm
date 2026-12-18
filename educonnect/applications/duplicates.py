@@ -31,18 +31,18 @@ def find_cross_profile_duplicate(student, course, intake, exclude_app_id=None):
             .values_list("id", flat=True),
         )
 
-    primary_id = student.identity_documents.filter(is_primary_identity_document=True).first()
-    if primary_id and primary_id.document_number:
-        norm_num = normalize_identity_number(primary_id.document_number)
-        other_student_ids.update(
-            StudentIdentity.objects.exclude(student_id=student.pk)
-            .filter(
-                document_type__iexact=primary_id.document_type,
-                issuing_country__iexact=primary_id.issuing_country,
-                document_number__iexact=norm_num,
+    for identity_doc in student.identity_documents.all():
+        if identity_doc.document_number:
+            norm_num = normalize_identity_number(identity_doc.document_number)
+            other_student_ids.update(
+                StudentIdentity.objects.exclude(student_id=student.pk)
+                .filter(
+                    document_type__iexact=identity_doc.document_type,
+                    issuing_country__iexact=identity_doc.issuing_country,
+                    document_number__iexact=norm_num,
+                )
+                .values_list("student_id", flat=True),
             )
-            .values_list("student_id", flat=True),
-        )
 
     if not other_student_ids:
         return None

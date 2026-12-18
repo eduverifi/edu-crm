@@ -278,9 +278,12 @@ class ApplicationSerializer(serializers.ModelSerializer):
                 )
 
         if is_create:
-            if not student.identity_documents.filter(is_primary_identity_document=True).exists():
+            if not (
+                student.identity_documents.exists()
+                or student.documents.filter(document_category="IDENTITY").exists()
+            ):
                 raise serializers.ValidationError(
-                    {"detail": "A primary identity document must be recorded before creating an application."},
+                    {"detail": "At least one Identity Document must be uploaded before creating an application."},
                 )
             if "application_status" in attrs and attrs["application_status"] != "draft":
                 raise serializers.ValidationError(

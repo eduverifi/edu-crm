@@ -144,7 +144,7 @@ export default function DashboardPage() {
         step: 'Step 2',
         key: 'identity',
         label: '2. Identity Documents',
-        description: 'Upload your passport or national ID as your primary identity document.',
+        description: 'Upload at least one identity document (such as passport or national ID).',
         done: Boolean(checklist.identity),
         to: '/documents?category=IDENTITY',
         actionLabel: checklist.identity ? 'View Identity Docs' : 'Upload Identity',

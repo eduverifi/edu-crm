@@ -353,7 +353,10 @@ class StudentSerializer(serializers.ModelSerializer):
         return obj.agency_links.filter(status=StudentAgencyLink.Status.APPROVED).exists()
 
     def get_has_primary_identity(self, obj):
-        return obj.identity_documents.filter(is_primary_identity_document=True).exists()
+        return (
+            obj.identity_documents.exists()
+            or obj.documents.filter(document_category="IDENTITY").exists()
+        )
 
     def get_profile_checklist(self, obj):
         has_personal = bool(
@@ -386,13 +389,14 @@ class StudentSerializer(serializers.ModelSerializer):
             and visa_ok
             and english_flag_ok
         )
-        has_identity = obj.identity_documents.filter(is_primary_identity_document=True).exists()
+        has_identity = (
+            obj.identity_documents.exists()
+            or obj.documents.filter(document_category="IDENTITY").exists()
+        )
         has_english = obj.english_tests.exists()
         has_education = obj.education_records.exists()
         has_documents = obj.documents.exists()
-        has_identity_doc = has_identity or obj.documents.filter(
-            document_category="IDENTITY",
-        ).exists()
+        has_identity_doc = has_identity
         has_education_doc = has_education or obj.documents.filter(
             document_category__in=["EDUCATION", "SECONDARY_EDUCATION", "TERTIARY_EDUCATION"],
         ).exists()

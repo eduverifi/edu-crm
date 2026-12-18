@@ -138,9 +138,12 @@ def transition_application_status(application, new_status, user, remarks=""):
                     "Applications are currently closed for this course.",
                 )
 
-            if not locked_app.student.identity_documents.filter(is_primary_identity_document=True).exists():
+            if not (
+                locked_app.student.identity_documents.exists()
+                or locked_app.student.documents.filter(document_category="IDENTITY").exists()
+            ):
                 raise ApplicationTransitionError(
-                    "A primary identity document must be recorded before submitting.",
+                    "At least one Identity Document must be uploaded before submitting.",
                 )
 
             if find_cross_profile_duplicate(

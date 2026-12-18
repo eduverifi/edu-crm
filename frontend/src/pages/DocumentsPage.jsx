@@ -1116,20 +1116,9 @@ export default function DocumentsPage() {
                   </p>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <span className="doc-count-pill">
-                  {filteredDocuments.length} {filteredDocuments.length === 1 ? 'Document' : 'Documents'}
-                </span>
-                {canUploadOrEdit && (
-                  <button
-                    className="secondary-button compact-button"
-                    type="button"
-                    onClick={() => openUploadForCategory(categoryFilter)}
-                  >
-                    <Plus size={14} /> Upload {categoryLabel[categoryFilter]}
-                  </button>
-                )}
-              </div>
+              <span className="doc-count-pill">
+                {filteredDocuments.length} {filteredDocuments.length === 1 ? 'Document' : 'Documents'}
+              </span>
             </div>
             {renderDocumentTable(filteredDocuments, {
               showCategoryColumn: false,
@@ -1162,20 +1151,9 @@ export default function DocumentsPage() {
                 </button>
                 {isExpanded && (
                   <div className="doc-accordion-body">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
-                      <span className="muted-copy" style={{ fontSize: '13px' }}>
-                        {CATEGORY_META[value]?.description}
-                      </span>
-                      {canUploadOrEdit && (
-                        <button
-                          type="button"
-                          className="secondary-button compact-button"
-                          onClick={() => openUploadForCategory(value)}
-                        >
-                          <Plus size={14} /> Upload {label}
-                        </button>
-                      )}
-                    </div>
+                    <p className="muted-copy" style={{ fontSize: '13px', margin: '0 0 10px' }}>
+                      {CATEGORY_META[value]?.description}
+                    </p>
                     {renderDocumentTable(docsInCat, { showCategoryColumn: false, emptyCategory: value })}
                   </div>
                 )}

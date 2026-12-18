@@ -410,6 +410,14 @@ class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
         elif category == Document.DocumentCategory.TERTIARY_EDUCATION:
             details_data["education_level"] = "TERTIARY"
 
+        elif (
+            category == Document.DocumentCategory.IDENTITY
+            and not details_data.get("is_primary_identity_document")
+            and not student.identity_documents.filter(is_primary_identity_document=True).exists()
+        ):
+            # Ensure the student's first uploaded identity document becomes primary automatically.
+            details_data["is_primary_identity_document"] = True
+
         details_serializer = serializer_class(
             data=details_data,
             context=self.context,

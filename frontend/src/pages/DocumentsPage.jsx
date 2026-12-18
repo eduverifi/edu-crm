@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, FileCheck2, Lock, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { Download, Eye, FileCheck2, Lock, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 
+import DocumentPreviewModal from '../components/DocumentPreviewModal'
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
 import { countryOptions } from '../constants/countries'
@@ -133,6 +135,19 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
+function formatUploadDate(value) {
+  if (!value) return '—'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return '—'
+  return parsed.toLocaleDateString('en-US', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+const VALID_CATEGORIES = new Set(CATEGORIES.map(([value]) => value))
+
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 const ALLOWED_DOCUMENT_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png'])
 
@@ -140,9 +155,13 @@ const EDITABLE_APPLICATION_STATUSES = new Set(['draft', 'ready', 'more_info'])
 
 export default function DocumentsPage() {
   const { role } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isStudent = role === 'STUDENT'
   const isAgency = role === 'AGENT'
   const canUploadOrEdit = isStudent || isAgency
+
+  const initialCategoryParam = searchParams.get('category') || ''
+  const validInitialCategory = VALID_CATEGORIES.has(initialCategoryParam) ? initialCategoryParam : ''
 
   const [documents, setDocuments] = useState([])
   const [students, setStudents] = useState([])
@@ -151,13 +170,13 @@ export default function DocumentsPage() {
   const [actionError, setActionError] = useState('')
 
   const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('ALL')
+  const [categoryFilter, setCategoryFilter] = useState(validInitialCategory || 'ALL')
   const [statusFilter, setStatusFilter] = useState(isAgency ? 'PENDING' : 'ALL')
 
   const [showUpload, setShowUpload] = useState(false)
   const [studentId, setStudentId] = useState('')
-  const [category, setCategory] = useState('IDENTITY')
-  const [details, setDetails] = useState({})
+  const [category, setCategory] = useState(validInitialCategory || 'IDENTITY')
+  const [details, setDetails] = useState({ is_primary_identity_document: true })
   const [documentName, setDocumentName] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [file, setFile] = useState(null)
@@ -165,6 +184,7 @@ export default function DocumentsPage() {
   const [busyId, setBusyId] = useState(null)
   const [rejectDocId, setRejectDocId] = useState(null)
   const [rejectComment, setRejectComment] = useState('')
+  const [previewDoc, setPreviewDoc] = useState(null)
 
   const loadAll = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -190,6 +210,26 @@ export default function DocumentsPage() {
   useEffect(() => {
     loadAll()
   }, [loadAll])
+
+  const categoryCounts = useMemo(() => {
+    const counts = Object.fromEntries(CATEGORIES.map(([key]) => [key, 0]))
+    for (const doc of documents) {
+      if (doc.document_category && counts[doc.document_category] !== undefined) {
+        counts[doc.document_category] += 1
+      }
+    }
+    return counts
+  }, [documents])
+
+  function selectCategoryTab(nextCategory) {
+    setCategoryFilter(nextCategory)
+    if (nextCategory === 'ALL') {
+      searchParams.delete('category')
+    } else {
+      searchParams.set('category', nextCategory)
+    }
+    setSearchParams(searchParams, { replace: true })
+  }
 
   const filteredDocuments = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -404,7 +444,14 @@ export default function DocumentsPage() {
             className="primary-button"
             type="button"
             onClick={() => {
-              setShowUpload((open) => !open)
+              setShowUpload((open) => {
+                const nextOpen = !open
+                if (nextOpen && categoryFilter !== 'ALL') {
+                  setCategory(categoryFilter)
+                  setDetails(categoryFilter === 'IDENTITY' ? { is_primary_identity_document: true } : {})
+                }
+                return nextOpen
+              })
               setActionError('')
             }}
           >
@@ -447,8 +494,9 @@ export default function DocumentsPage() {
                 required
                 value={category}
                 onChange={(e) => {
-                  setCategory(e.target.value)
-                  setDetails({})
+                  const nextCat = e.target.value
+                  setCategory(nextCat)
+                  setDetails(nextCat === 'IDENTITY' ? { is_primary_identity_document: true } : {})
                 }}
               >
                 {CATEGORIES.map(([value, label]) => (
@@ -637,6 +685,34 @@ export default function DocumentsPage() {
       )}
 
       <section className="panel list-panel">
+        <div
+          className="quick-status-pills"
+          role="tablist"
+          aria-label="Document category tabs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={categoryFilter === 'ALL'}
+            className={`status-pill-btn${categoryFilter === 'ALL' ? ' active' : ''}`}
+            onClick={() => selectCategoryTab('ALL')}
+          >
+            All Categories ({documents.length})
+          </button>
+          {CATEGORIES.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={categoryFilter === value}
+              className={`status-pill-btn${categoryFilter === value ? ' active' : ''}`}
+              onClick={() => selectCategoryTab(value)}
+            >
+              {label} ({categoryCounts[value] || 0})
+            </button>
+          ))}
+        </div>
+
         <div className="list-toolbar">
           <div className="search-field">
             <Search size={18} />
@@ -651,11 +727,11 @@ export default function DocumentsPage() {
             aria-label="Filter by category"
             className="toolbar-select"
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => selectCategoryTab(e.target.value)}
           >
-            <option value="ALL">All categories</option>
+            <option value="ALL">All categories ({documents.length})</option>
             {CATEGORIES.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
+              <option key={value} value={value}>{label} ({categoryCounts[value] || 0})</option>
             ))}
           </select>
           <select
@@ -680,9 +756,9 @@ export default function DocumentsPage() {
                   <th>Document</th>
                   <th>Category</th>
                   <th>Student</th>
-                  <th>Application</th>
+                  <th>Uploaded</th>
                   <th>Size</th>
-                  <th>Status</th>
+                  <th>Upload & Verification Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -707,7 +783,10 @@ export default function DocumentsPage() {
                     <td>{categoryLabel[doc.document_category] || doc.document_category}</td>
                     <td>{doc.student_name || (doc.student ? `Student #${doc.student}` : '—')}</td>
                     <td>
-                      {doc.application_number || '—'}
+                      <div>{formatUploadDate(doc.uploaded_at || doc.created_at)}</div>
+                      {doc.application_number && (
+                        <small style={{ color: '#64748b' }}>App: {doc.application_number}</small>
+                      )}
                       {isLockedByApplication && (
                         <div
                           style={{
@@ -726,7 +805,10 @@ export default function DocumentsPage() {
                     </td>
                     <td>{formatBytes(doc.file_size)}</td>
                     <td>
-                      <StatusBadge status={doc.verification_status?.toLowerCase()} />
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span className="status-badge status-ready" style={{ fontSize: '11px' }}>Uploaded</span>
+                        <StatusBadge status={doc.verification_status?.toLowerCase()} />
+                      </div>
                       {(doc.verified_by_name || doc.verified_by_agency_name) && (
                         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
                           By: {doc.verified_by_agency_name || doc.verified_by_name || 'Agency'}
@@ -741,6 +823,14 @@ export default function DocumentsPage() {
                     </td>
                     <td>
                       <div className="table-actions" style={{ gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          onClick={() => setPreviewDoc(doc)}
+                          title="Preview document before downloading"
+                        >
+                          <Eye size={14} /> View
+                        </button>
                         <a
                           className="secondary-button compact-button"
                           href={getDocumentDownloadUrl(doc.id)}
@@ -860,6 +950,12 @@ export default function DocumentsPage() {
           />
         )}
       </section>
+
+      <DocumentPreviewModal
+        doc={previewDoc}
+        categoryName={previewDoc ? (categoryLabel[previewDoc.document_category] || previewDoc.document_category) : ''}
+        onClose={() => setPreviewDoc(null)}
+      />
     </div>
   )
 }

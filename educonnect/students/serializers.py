@@ -61,6 +61,10 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
     )
     agency_name = serializers.CharField(source="agency.name", read_only=True)
     agency_email = serializers.EmailField(source="agency.contact_email", read_only=True)
+    agency_country = serializers.CharField(source="agency.country", read_only=True)
+    agency_city = serializers.CharField(source="agency.city", read_only=True)
+    agency_invite_code = serializers.CharField(source="agency.invite_code", read_only=True)
+    agency_status = serializers.CharField(source="agency.status", read_only=True)
     student_name = serializers.SerializerMethodField()
     student_email = serializers.EmailField(source="student.email_address", read_only=True)
     pending_documents_count = serializers.SerializerMethodField()
@@ -77,6 +81,10 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
             "agency",
             "agency_name",
             "agency_email",
+            "agency_country",
+            "agency_city",
+            "agency_invite_code",
+            "agency_status",
             "status",
             "allow_submit_on_behalf",
             "initiated_by",
@@ -93,6 +101,10 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
             "student_email",
             "agency_name",
             "agency_email",
+            "agency_country",
+            "agency_city",
+            "agency_invite_code",
+            "agency_status",
             "status",
             "initiated_by",
             "responded_at",
@@ -378,12 +390,20 @@ class StudentSerializer(serializers.ModelSerializer):
         has_english = obj.english_tests.exists()
         has_education = obj.education_records.exists()
         has_documents = obj.documents.exists()
+        has_identity_doc = has_identity or obj.documents.filter(
+            document_category="IDENTITY",
+        ).exists()
+        has_education_doc = has_education or obj.documents.filter(
+            document_category__in=["SECONDARY_EDUCATION", "TERTIARY_EDUCATION"],
+        ).exists()
         has_verified_document = obj.documents.filter(verification_status="VERIFIED").exists()
         return {
             "profile": has_personal and has_contact and has_citizenship,
             "identity": has_identity,
+            "identity_document": has_identity_doc,
             "english_tests": has_english,
             "education": has_education,
+            "education_document": has_education_doc,
             "documents": has_documents,
             "verified_document": has_verified_document,
         }

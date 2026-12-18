@@ -410,3 +410,29 @@ class StudentAPIPermissionTests(TestCase):
         put_ok = self.client.put(f"/api/students/{student_id}/", valid_put, format="json")
         self.assertEqual(put_ok.status_code, 200)
         self.assertTrue(put_ok.data["profile_checklist"]["profile"])
+
+    def test_student_me_includes_agency_details_and_workflow_checklist(self):
+        agency = Agency.objects.create(
+            name="Global Scholars Advisory",
+            contact_email="counselor@globalscholars.example",
+            country="Australia",
+            city="Melbourne",
+        )
+        StudentAgencyLink.objects.create(
+            student=self.student,
+            agency=agency,
+            status=StudentAgencyLink.Status.APPROVED,
+        )
+        self.client.force_authenticate(self.user)
+        me_res = self.client.get("/api/students/my-profile/")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(len(me_res.data["linked_agencies"]), 1)
+        linked = me_res.data["linked_agencies"][0]
+        self.assertEqual(linked["agency_name"], "Global Scholars Advisory")
+        self.assertEqual(linked["agency_email"], "counselor@globalscholars.example")
+        self.assertEqual(linked["agency_country"], "Australia")
+        self.assertEqual(linked["agency_city"], "Melbourne")
+        self.assertTrue(linked["agency_invite_code"].startswith("AGY"))
+        self.assertEqual(linked["agency_status"], Agency.Status.ACTIVE)
+        self.assertIn("identity_document", me_res.data["profile_checklist"])
+        self.assertIn("education_document", me_res.data["profile_checklist"])

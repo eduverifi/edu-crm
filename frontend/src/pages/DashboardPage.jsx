@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, ArrowUpRight, Check, CheckCircle2, Circle, FileCheck2, ShieldAlert, Users, X } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Building2, Check, CheckCircle2, Circle, FileCheck2, Mail, MapPin, ShieldAlert, Users, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
@@ -130,14 +130,37 @@ export default function DashboardPage() {
   if (role !== 'AGENT') {
     const studentName = studentProfile ? getFullName(studentProfile) : user?.name || 'Student'
     const checklist = studentProfile?.profile_checklist || {}
-    const checklistItems = [
-      { key: 'profile', label: 'Personal & contact details', done: Boolean(checklist.profile), to: '/profile/edit' },
-      { key: 'identity', label: 'Identity record', done: Boolean(checklist.identity), to: '/documents' },
-      { key: 'english_tests', label: 'English test record', done: Boolean(checklist.english_tests), to: '/documents' },
-      { key: 'education', label: 'Education history', done: Boolean(checklist.education), to: '/documents' },
-      { key: 'documents', label: 'Documents uploaded', done: Boolean(checklist.documents), to: '/documents' },
+    const workflowSteps = [
+      {
+        step: 'Step 1',
+        key: 'personal',
+        label: '1. Personal Details',
+        description: 'Fill in your personal, contact, and citizenship details.',
+        done: Boolean(checklist.profile),
+        to: '/profile/edit',
+        actionLabel: checklist.profile ? 'Review / Edit' : 'Complete Details',
+      },
+      {
+        step: 'Step 2',
+        key: 'identity',
+        label: '2. Identity Documents',
+        description: 'Upload your passport or national ID as your primary identity document.',
+        done: Boolean(checklist.identity),
+        to: '/documents?category=IDENTITY',
+        actionLabel: checklist.identity ? 'View Identity Docs' : 'Upload Identity',
+      },
+      {
+        step: 'Step 3',
+        key: 'education',
+        label: '3. Education Details',
+        description: 'Upload your secondary or tertiary education transcripts and records.',
+        done: Boolean(checklist.education || checklist.education_document),
+        to: '/documents?category=TERTIARY_EDUCATION',
+        actionLabel: (checklist.education || checklist.education_document) ? 'View Education Docs' : 'Upload Education',
+      },
     ]
-    const doneCount = checklistItems.filter((item) => item.done).length
+    const doneCount = workflowSteps.filter((item) => item.done).length
+    const allWorkflowComplete = doneCount === workflowSteps.length
     const allLinks = studentProfile?.linked_agencies || []
     const approvedAgencies = allLinks.filter((link) => link.status === 'APPROVED')
     const pendingRequests = allLinks.filter((link) => link.status === 'PENDING')
@@ -222,44 +245,48 @@ export default function DashboardPage() {
           <section className="panel detail-main">
             <div className="panel-heading">
               <div>
-                <h2>Readiness checklist ({doneCount}/{checklistItems.length})</h2>
+                <h2>Student Profile &amp; Document Workflow ({doneCount}/{workflowSteps.length})</h2>
                 <p>
-                  {approvedAgencies.length
-                    ? 'You have a linked agency — attached documents must be verified before your agency submits an application.'
-                    : 'Connect with an agency below — applications are prepared and submitted through your linked agency.'}
+                  {allWorkflowComplete
+                    ? 'All 3 required profile and document steps are complete. Your linked agency can prepare your applications.'
+                    : 'Students must complete their Personal Details and upload required Identity & Education documents before applying.'}
                 </p>
               </div>
-              <Link className="secondary-button compact-button" to="/profile/edit">
-                Edit profile & records
-              </Link>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <Link className="secondary-button compact-button" to="/profile/edit">
+                  Edit profile
+                </Link>
+                <Link className="secondary-button compact-button" to="/documents?category=ENGLISH_TEST">
+                  English &amp; other docs
+                </Link>
+              </div>
             </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-                gap: '10px',
-              }}
-            >
-              {checklistItems.map((item) => (
+            <div className="workflow-step-grid">
+              {workflowSteps.map((item) => (
                 <Link
                   key={item.key}
                   to={item.to}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: '1px solid #e2e8f0',
-                    background: item.done ? '#f0fdf4' : '#f8fafc',
-                    color: item.done ? '#166534' : '#334155',
-                    textDecoration: 'none',
-                    fontWeight: 500,
-                    fontSize: '13px',
-                  }}
+                  className={`workflow-step-card${item.done ? ' is-done' : ''}`}
                 >
-                  {item.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                  <span>{item.label}</span>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                      <strong style={{ fontSize: '14px', color: item.done ? '#166534' : '#0f172a' }}>
+                        {item.label}
+                      </strong>
+                      {item.done ? (
+                        <CheckCircle2 size={18} color="#16a34a" />
+                      ) : (
+                        <Circle size={18} color="#94a3b8" />
+                      )}
+                    </div>
+                    <p style={{ margin: 0, fontSize: '12.5px', color: '#475569' }}>
+                      {item.description}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 600, color: item.done ? '#166534' : '#1d4ed8' }}>
+                    <span>{item.done ? 'Completed' : 'Action required'}</span>
+                    <span>{item.actionLabel} →</span>
+                  </div>
                 </Link>
               ))}
             </div>
@@ -269,15 +296,76 @@ export default function DashboardPage() {
         <section className="panel detail-main">
           <div className="panel-heading">
             <div>
-              <h2>Agency Invite Code</h2>
-              <p>Have an agency invite code? Enter it once to connect directly to your agency.</p>
+              <h2>Agency Details</h2>
+              <p>
+                {approvedAgencies.length
+                  ? 'Your connected advisory agency handles application preparation and document verification.'
+                  : 'Connect with a registered agency using their invite code so they can assist with your applications.'}
+              </p>
             </div>
             {approvedAgencies.length > 0 && (
-              <span className="result-count">
-                Connected: {approvedAgencies.map((link) => link.agency_name).filter(Boolean).join(', ')}
+              <span className="status-badge status-verified">
+                {approvedAgencies.length} Connected
               </span>
             )}
           </div>
+
+          {approvedAgencies.length > 0 ? (
+            <div className="agency-detail-grid">
+              {approvedAgencies.map((link) => {
+                const location = [link.agency_city, link.agency_country].filter(Boolean).join(', ')
+                const linkedDate = link.responded_at || link.created_at
+                return (
+                  <article className="agency-detail-card" key={link.id}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
+                        <Building2 size={16} /> {link.agency_name || 'Linked Agency'}
+                      </strong>
+                      <StatusBadge status={(link.agency_status || 'ACTIVE').toLowerCase()} />
+                    </div>
+                    <div style={{ display: 'grid', gap: '4px', fontSize: '13px', color: '#475569' }}>
+                      {link.agency_email && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Mail size={14} /> {link.agency_email}
+                        </span>
+                      )}
+                      {location && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <MapPin size={14} /> {location}
+                        </span>
+                      )}
+                      {link.agency_invite_code && (
+                        <span>Invite code: <strong>{link.agency_invite_code}</strong></span>
+                      )}
+                      <span>
+                        Submission consent:{' '}
+                        <strong>
+                          {link.allow_submit_on_behalf
+                            ? 'Agency can submit on behalf'
+                            : 'Student confirmation required'}
+                        </strong>
+                      </span>
+                      {linkedDate && (
+                        <span>
+                          Connected on:{' '}
+                          {new Date(linkedDate).toLocaleDateString('en-US', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="muted-copy" style={{ marginBottom: '12px' }}>
+              No agency linked yet. Enter your agency invite code below or approve a pending agency request above.
+            </p>
+          )}
+
           {connectError && <div className="inline-error" role="alert" style={{ marginBottom: '12px' }}>{connectError}</div>}
           {connectMessage && <div className="feedback-card" role="status" style={{ marginBottom: '12px' }}><span>{connectMessage}</span></div>}
           <form
@@ -288,7 +376,7 @@ export default function DashboardPage() {
               aria-label="Agency invite code"
               className="toolbar-select"
               style={{ flex: '1 1 240px', maxWidth: '340px' }}
-              placeholder="Enter invite code (e.g. AGY7K4M2)"
+              placeholder="Enter agency invite code (e.g. AGY7K4M2)"
               value={inviteCodeInput}
               onChange={(event) => setInviteCodeInput(event.target.value.toUpperCase())}
             />
@@ -297,7 +385,7 @@ export default function DashboardPage() {
               disabled={!inviteCodeInput.trim() || connectingCode}
               type="submit"
             >
-              {connectingCode ? 'Connecting…' : 'Connect'}
+              {connectingCode ? 'Connecting…' : 'Connect Agency'}
             </button>
           </form>
         </section>

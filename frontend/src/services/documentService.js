@@ -56,3 +56,29 @@ export function getDocumentDownloadUrl(id) {
   const normalized = base.endsWith('/') ? base : `${base}/`
   return `${normalized}documents/${encodeURIComponent(id)}/download/`
 }
+
+export function getDocumentPreviewUrl(id) {
+  return `${getDocumentDownloadUrl(id)}?inline=1`
+}
+
+export async function fetchDocumentPreviewBlob(id) {
+  const response = await fetch(getDocumentPreviewUrl(id), {
+    credentials: 'include',
+  })
+  if (!response.ok) {
+    let message = 'Unable to preview this document.'
+    try {
+      const payload = await response.json()
+      if (payload?.detail) message = payload.detail
+    } catch {
+      // Ignore non-JSON error responses
+    }
+    throw new Error(message)
+  }
+  const blob = await response.blob()
+  const contentType = response.headers.get('Content-Type') || blob.type || ''
+  return {
+    blobUrl: URL.createObjectURL(blob),
+    contentType,
+  }
+}

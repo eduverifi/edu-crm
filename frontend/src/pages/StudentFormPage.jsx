@@ -386,7 +386,9 @@ export default function StudentFormPage() {
         <div>
           <p className="eyebrow">STUDENT MANAGEMENT</p>
           <h1>{editing ? 'Edit student profile' : 'Register a student'}</h1>
-          <p className="muted-copy">Complete the student profile across personal, contact, and citizenship details.</p>
+          <p className="muted-copy">
+            Step 1 of 3 in student readiness: Personal Details → Identity Documents → Education Details.
+          </p>
         </div>
         <span className="step-count">Step {step + 1} of {totalSteps}</span>
       </section>

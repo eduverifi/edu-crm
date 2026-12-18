@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Download, Edit3, Mail, MapPin, Phone } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Circle, Download, Edit3, Eye, Mail, MapPin, Phone } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
+import DocumentPreviewModal from '../components/DocumentPreviewModal'
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../context/useAuth'
@@ -79,6 +80,7 @@ export default function StudentProfilePage() {
   const studentId = isStudent ? profile?.id : id
   const [student, setStudent] = useState(isStudent ? profile : null)
   const [documents, setDocuments] = useState([])
+  const [previewDoc, setPreviewDoc] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -118,6 +120,43 @@ export default function StudentProfilePage() {
   }
 
   const fullName = `${student.first_name} ${student.middle_name || ''} ${student.last_name || ''}`.replace(/\s+/g, ' ').trim()
+  const checklist = student.profile_checklist || {}
+  const hasIdentityDoc = Boolean(
+    checklist.identity ||
+      checklist.identity_document ||
+      documents.some((doc) => doc.document_category === 'IDENTITY'),
+  )
+  const hasEducationDoc = Boolean(
+    checklist.education ||
+      checklist.education_document ||
+      documents.some((doc) =>
+        doc.document_category === 'SECONDARY_EDUCATION' ||
+        doc.document_category === 'TERTIARY_EDUCATION',
+      ),
+  )
+  const workflowItems = [
+    {
+      key: 'personal',
+      label: '1. Personal Details',
+      done: Boolean(checklist.profile),
+      to: isStudent ? '/profile/edit' : `/students/${student.id}/edit`,
+      action: checklist.profile ? 'Edit details' : 'Complete details',
+    },
+    {
+      key: 'identity',
+      label: '2. Identity Documents',
+      done: hasIdentityDoc,
+      to: '/documents?category=IDENTITY',
+      action: hasIdentityDoc ? 'View Identity docs' : 'Upload Identity',
+    },
+    {
+      key: 'education',
+      label: '3. Education Details',
+      done: hasEducationDoc,
+      to: '/documents?category=TERTIARY_EDUCATION',
+      action: hasEducationDoc ? 'View Education docs' : 'Upload Education',
+    },
+  ]
 
   return (
     <div className="page-stack">
@@ -145,6 +184,38 @@ export default function StudentProfilePage() {
         )}
       </section>
 
+      <section className="panel profile-section">
+        <div className="panel-heading">
+          <div>
+            <h2>Profile &amp; Document Requirements</h2>
+            <p>Students must complete Personal Details and upload Identity and Education documents before applying.</p>
+          </div>
+        </div>
+        <div className="workflow-step-grid">
+          {workflowItems.map((item) => (
+            <div
+              key={item.key}
+              className={`workflow-step-card${item.done ? ' is-done' : ''}`}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <strong>{item.label}</strong>
+                {item.done ? <CheckCircle2 size={18} color="#16a34a" /> : <Circle size={18} color="#94a3b8" />}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+                <span style={{ color: item.done ? '#166534' : '#64748b', fontWeight: 600 }}>
+                  {item.done ? 'Completed' : 'Required'}
+                </span>
+                {(isStudent || isAgency) && (
+                  <Link className="subtle-link" to={item.to}>
+                    {item.action} →
+                  </Link>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {details.map(([title, fields]) => (
         <InfoSection key={title} title={title} student={student} fields={fields} />
       ))}
@@ -168,12 +239,22 @@ export default function StudentProfilePage() {
                 <tr>
                   <th>Document</th>
                   <th>Category</th>
+                  <th>Uploaded</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {documents.map((doc) => (
+                {documents.map((doc) => {
+                  const uploadedAt = doc.uploaded_at || doc.created_at
+                  const formattedDate = uploadedAt
+                    ? new Date(uploadedAt).toLocaleDateString('en-US', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : '—'
+                  return (
                   <tr key={doc.id}>
                     <td>
                       <strong>{doc.document_name}</strong>
@@ -182,19 +263,30 @@ export default function StudentProfilePage() {
                       </div>
                     </td>
                     <td>{doc.document_category}</td>
+                    <td>{formattedDate}</td>
                     <td><StatusBadge status={doc.verification_status?.toLowerCase()} /></td>
                     <td>
-                      <a
-                        className="secondary-button compact-button"
-                        href={getDocumentDownloadUrl(doc.id)}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <Download size={14} /> Download
-                      </a>
+                      <div className="table-actions" style={{ gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          className="secondary-button compact-button"
+                          onClick={() => setPreviewDoc(doc)}
+                          type="button"
+                        >
+                          <Eye size={14} /> View
+                        </button>
+                        <a
+                          className="secondary-button compact-button"
+                          href={getDocumentDownloadUrl(doc.id)}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          <Download size={14} /> Download
+                        </a>
+                      </div>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -202,6 +294,12 @@ export default function StudentProfilePage() {
           <p className="section-empty">No documents available for this student.</p>
         )}
       </section>
+
+      <DocumentPreviewModal
+        doc={previewDoc}
+        categoryName={previewDoc?.document_category || ''}
+        onClose={() => setPreviewDoc(null)}
+      />
     </div>
   )
 }

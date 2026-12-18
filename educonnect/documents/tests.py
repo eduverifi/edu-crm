@@ -641,3 +641,56 @@ class DocumentAPITests(TestCase):
             format="multipart",
         )
         self.assertEqual(ok_current_work.status_code, status.HTTP_201_CREATED)
+
+    def test_first_identity_upload_auto_marks_primary_and_inline_preview_works(self):
+        first_res = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "IDENTITY",
+                "document_name": "First Passport",
+                "document_file": self.create_pdf_file("first_passport.pdf"),
+                "details": json.dumps(
+                    {
+                        "document_type": "PASSPORT",
+                        "issuing_country": "India",
+                        "document_number": "AUTO001",
+                    },
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(first_res.status_code, status.HTTP_201_CREATED)
+        first_identity = StudentIdentity.objects.get(student=self.student, document_number="AUTO001")
+        self.assertTrue(first_identity.is_primary_identity_document)
+
+        second_res = self.client.post(
+            f"{self.document_url}upload-with-details/",
+            {
+                "document_category": "IDENTITY",
+                "document_name": "Second ID",
+                "document_file": self.create_pdf_file("national_id.pdf"),
+                "details": json.dumps(
+                    {
+                        "document_type": "NATIONAL_ID",
+                        "issuing_country": "India",
+                        "document_number": "SEC002",
+                    },
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(second_res.status_code, status.HTTP_201_CREATED)
+        second_identity = StudentIdentity.objects.get(student=self.student, document_number="SEC002")
+        self.assertFalse(second_identity.is_primary_identity_document)
+
+        doc_id = first_res.data["id"]
+        preview_res = self.client.get(f"{self.document_url}{doc_id}/download/?inline=1")
+        self.assertEqual(preview_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(preview_res.headers["Content-Disposition"].startswith("inline"))
+        self.assertEqual(preview_res.headers["X-Frame-Options"], "SAMEORIGIN")
+        preview_res.close()
+
+        download_res = self.client.get(f"{self.document_url}{doc_id}/download/")
+        self.assertEqual(download_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(download_res.headers["Content-Disposition"].startswith("attachment"))
+        download_res.close()

@@ -1,8 +1,11 @@
+import mimetypes
 import os
 
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -161,8 +164,9 @@ class DocumentDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
             stored_file.storage.delete(stored_file.name)
 
 
+@method_decorator(xframe_options_sameorigin, name="dispatch")
 class DocumentDownloadAPIView(APIView):
-    """Stream a protected document file only to authorized users."""
+    """Stream or inline-preview a protected document file only to authorized users."""
 
     permission_classes = [IsAuthenticated, IsDocumentAuthorized]
 
@@ -175,10 +179,13 @@ class DocumentDownloadAPIView(APIView):
             )
 
         filename = document.original_filename or os.path.basename(document.document_file.name)
+        inline = str(request.query_params.get("inline", "")).lower() in ("1", "true", "yes")
+        guessed_type, _ = mimetypes.guess_type(filename)
         return FileResponse(
             document.document_file.open("rb"),
-            as_attachment=True,
+            as_attachment=not inline,
             filename=filename,
+            content_type=guessed_type or "application/octet-stream",
         )
 
 

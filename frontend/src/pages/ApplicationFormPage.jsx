@@ -1101,13 +1101,12 @@ export default function ApplicationFormPage() {
   const ringRadius = 40
   const ringCircumference = 2 * Math.PI * ringRadius
   const ringOffset = ringCircumference * (1 - completionSummary.percentage / 100)
-
-  const eduReviewSummaryText = completionSummary.selectedEduItems.length
-    ? completionSummary.selectedEduItems
-        .map(({ record }) => record.qualification_name || record.education_level_label)
-        .filter(Boolean)
-        .join(', ')
-    : ''
+  const requiredCompletedCount = [
+    completionSummary.appDetailsOk,
+    completionSummary.personalOk,
+    completionSummary.identityOk,
+    completionSummary.eduDetailsOk,
+  ].filter(Boolean).length
 
   return (
     <div className="page-stack form-container">
@@ -2264,73 +2263,107 @@ export default function ApplicationFormPage() {
               </span>
               <div>
                 <h3>06. Review &amp; Submit</h3>
-                <p>Review all application sections and click any row to jump back and edit before submitting.</p>
+                <p>Click any item below to jump back and update it before submitting.</p>
               </div>
             </div>
+            <span className={`status-badge ${requiredCompletedCount === 4 ? 'status-verified' : 'status-pending'}`}>
+              {requiredCompletedCount} of 4 required ready
+            </span>
           </div>
 
           <div className="app-review-layout">
-            <div className="app-review-ring" aria-label={`Application completion ${completionSummary.percentage}%`}>
-              <svg width="98" height="98" viewBox="0 0 98 98">
-                <circle
-                  cx="49"
-                  cy="49"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="#e2e8f0"
-                  strokeWidth="8"
-                />
-                <circle
-                  cx="49"
-                  cy="49"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="#16a34a"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
-                />
-              </svg>
-              <div className="app-review-ring-label">
-                <strong>{completionSummary.percentage}%</strong>
-                <span>Complete</span>
+            <div className="app-review-ring-panel">
+              <div className="app-review-ring" aria-label={`Application completion ${completionSummary.percentage}%`}>
+                <svg width="98" height="98" viewBox="0 0 98 98">
+                  <circle
+                    cx="49"
+                    cy="49"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#e2e8f0"
+                    strokeWidth="8"
+                  />
+                  <circle
+                    cx="49"
+                    cy="49"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#16a34a"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                  />
+                </svg>
+                <div className="app-review-ring-label">
+                  <strong>{completionSummary.percentage}%</strong>
+                  <span>Complete</span>
+                </div>
               </div>
+              <p className="muted-copy" style={{ margin: 0, fontSize: '12px', textAlign: 'center' }}>
+                {requiredCompletedCount === 4
+                  ? 'Ready to submit'
+                  : `${4 - requiredCompletedCount} required section${4 - requiredCompletedCount > 1 ? 's' : ''} left`}
+              </p>
             </div>
 
-            <div className="app-review-checklist">
+            <div className="app-review-checklist is-unified">
               {[
                 {
                   secId: 'sec-app-details',
-                  label: 'Application Details',
+                  label: '01. Application Details',
+                  detail: selectedStudent && selectedCourse
+                    ? `${[selectedStudent.first_name, selectedStudent.last_name].filter(Boolean).join(' ')} · ${selectedCourse.course_name} (${values.intake || '—'})`
+                    : 'Choose student, university, course, and intake',
                   ok: completionSummary.appDetailsOk,
-                  statusText: completionSummary.appDetailsOk ? 'Completed' : 'Incomplete',
+                  optional: false,
+                  statusText: completionSummary.appDetailsOk ? 'Ready' : 'Required',
                 },
                 {
                   secId: 'sec-personal-details',
-                  label: 'Personal Details',
+                  label: '02. Personal Details',
+                  detail: completionSummary.personalOk
+                    ? `${[personalForm.first_name, personalForm.last_name].filter(Boolean).join(' ')} · ${personalForm.email_address}`
+                    : 'Complete required student profile details',
                   ok: completionSummary.personalOk,
+                  optional: false,
                   statusText: completionSummary.personalOk ? 'Completed' : 'Incomplete',
                 },
                 {
                   secId: 'sec-identity',
-                  label: `Identity Verification${selectedIdentityTypeMeta ? ` (${selectedIdentityTypeMeta.label})` : ''}`,
+                  label: '03. Identity Verification',
+                  detail: selectedIdDocObj
+                    ? `${selectedIdentityTypeMeta?.label || selectedIdDocObj.document_name} · ${selectedIdDocObj.verification_status}`
+                    : 'Select an identity type and attach/upload document',
                   ok: completionSummary.identityOk,
-                  statusText: completionSummary.identityOk ? 'Uploaded' : 'Missing',
+                  optional: false,
+                  statusText: completionSummary.identityOk ? 'Attached' : 'Missing',
                 },
                 {
                   secId: 'sec-education-details',
-                  label: `Education Details${eduReviewSummaryText ? ` (${eduReviewSummaryText})` : ''}`,
+                  label: '04. Education Details',
+                  detail: completionSummary.selectedEduItems.length
+                    ? `${completionSummary.selectedEduItems
+                        .map(({ record }) => `${record.education_level_label}: ${record.qualification_name}`)
+                        .join(', ')}${!completionSummary.eduDetailsOk && selectedCourse ? ` — Requires ${courseRule.requiredLabel}` : ''}`
+                    : `Requires ${courseRule.requiredLabel}`,
                   ok: completionSummary.eduDetailsOk,
-                  statusText: completionSummary.eduDetailsOk ? 'Selected' : 'Incomplete',
+                  optional: false,
+                  statusText: completionSummary.eduDetailsOk ? 'Matched' : 'Action needed',
                 },
                 {
                   secId: 'sec-attached-docs',
-                  label: 'Supporting Documents',
+                  label: '05. Supporting Documents',
+                  detail: completionSummary.supportingAttachedDocs.length
+                    ? completionSummary.supportingAttachedDocs
+                        .map(({ doc }) => `${doc.document_name} (${doc.verification_status})`)
+                        .join(' · ')
+                    : 'No extra supporting documents attached',
                   ok: completionSummary.supportingAttachedDocs.length > 0,
+                  optional: true,
                   statusText:
                     completionSummary.supportingAttachedDocs.length > 0
-                      ? `${completionSummary.supportingAttachedDocs.length} Uploaded`
+                      ? `${completionSummary.supportingAttachedDocs.length} Attached`
                       : 'Optional',
                 },
               ].map((item) => (
@@ -2342,62 +2375,24 @@ export default function ApplicationFormPage() {
                 >
                   <span className="app-review-check-left">
                     {item.ok ? (
-                      <CheckCircle2 size={16} color="#16a34a" />
+                      <CheckCircle2 size={17} color="#16a34a" style={{ flexShrink: 0 }} />
                     ) : (
-                      <Circle size={16} color="#d97706" />
+                      <Circle size={17} color={item.optional ? '#94a3b8' : '#d97706'} style={{ flexShrink: 0 }} />
                     )}
-                    <span>{item.label}</span>
+                    <span className="app-review-check-copy">
+                      <strong>{item.label}</strong>
+                      <small>{item.detail}</small>
+                    </span>
                   </span>
-                  <span className={`app-review-check-status ${item.ok ? 'is-done' : 'is-pending'}`}>
+                  <span
+                    className={`app-review-check-status ${
+                      item.ok ? 'is-done' : item.optional ? 'is-optional' : 'is-pending'
+                    }`}
+                  >
                     {item.statusText}
                   </span>
                 </button>
               ))}
-            </div>
-          </div>
-
-          <div className="review-grid">
-            <div className="review-item">
-              <span>Applicant &amp; Course</span>
-              <strong>
-                {selectedStudent
-                  ? `${[selectedStudent.first_name, selectedStudent.last_name].filter(Boolean).join(' ')} · `
-                  : ''}
-                {selectedCourse
-                  ? `${selectedCourse.course_name} (${values.intake || '—'})`
-                  : 'Select university & course'}
-              </strong>
-            </div>
-            <div className="review-item">
-              <span>Identity Document</span>
-              <strong>
-                {selectedIdDocObj
-                  ? `${selectedIdDocObj.document_name} (${selectedIdDocObj.verification_status})`
-                  : 'Not uploaded yet'}
-              </strong>
-            </div>
-            <div className="review-item">
-              <span>Education Level &amp; Qualifications</span>
-              <strong>
-                {completionSummary.selectedEduItems.length
-                  ? completionSummary.selectedEduItems
-                      .map(
-                        ({ record, doc }) =>
-                          `${record.education_level_label}: ${record.qualification_name} · ${record.institution_name || '—'}${record.board_university ? ` (${record.board_university})` : ''}${record.field_of_study ? ` · ${record.field_of_study}` : ''}${doc ? ` · Doc: ${doc.document_name} (${doc.verification_status})` : ''}`,
-                      )
-                      .join(' | ')
-                  : 'No education qualification selected'}
-              </strong>
-            </div>
-            <div className="review-item">
-              <span>Supporting Documents</span>
-              <strong>
-                {completionSummary.supportingAttachedDocs.length
-                  ? completionSummary.supportingAttachedDocs
-                      .map(({ doc }) => `${doc.document_name} (${doc.verification_status})`)
-                      .join(' · ')
-                  : 'None attached (optional)'}
-              </strong>
             </div>
           </div>
 

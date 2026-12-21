@@ -3,6 +3,7 @@ const labels = {
   ready: 'Ready for submission',
   submitted: 'Submitted',
   under_review: 'Under review',
+  waitlisted: 'Waitlisted',
   accepted: 'Accepted',
   rejected: 'Rejected',
   more_info: 'More information',

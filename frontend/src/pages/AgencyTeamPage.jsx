@@ -3,6 +3,7 @@ import { Copy, Eye, EyeOff } from 'lucide-react'
 import StatusBadge from '../components/StatusBadge'
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
 import { agencyService } from '../services/agencyService'
+import { useSyncedError } from '../utils/alertBus'
 
 export default function AgencyTeamPage() {
   const [agencyInfo, setAgencyInfo] = useState(null)
@@ -10,6 +11,8 @@ export default function AgencyTeamPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  useSyncedError(error, { title: 'Agency team error' })
 
   const [formState, setFormState] = useState({
     user_name: '',

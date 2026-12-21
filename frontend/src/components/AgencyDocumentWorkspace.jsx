@@ -1,35 +1,26 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import {
-  ArrowRight,
   CheckCircle2,
   Download,
-  ExternalLink,
+  Eye,
   FileText,
-  FolderCheck,
-  GraduationCap,
   Layers,
   Lock,
-  Maximize2,
   RotateCcw,
   Search,
-  ShieldCheck,
-  User,
   Users,
   X,
   XCircle,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { EmptyState, LoadingState } from './Feedback'
+import { EmptyState } from './Feedback'
 import StatusBadge from './StatusBadge'
 import { CATEGORIES, categoryLabel, normalizeCategoryKey } from '../constants/documentFields'
-import {
-  fetchDocumentPreviewBlob,
-  getDocumentDownloadUrl,
-  getDocumentPreviewUrl,
-} from '../services/documentService'
+import { getDocumentDownloadUrl } from '../services/documentService'
 
 const EDITABLE_APPLICATION_STATUSES = new Set(['draft', 'ready', 'more_info'])
+const PAGE_SIZE = 10
 
 const QUICK_REJECT_REASONS = [
   'Blurry or unreadable scan',
@@ -43,12 +34,6 @@ function getFileTypeTag(filename) {
   if (ext === 'pdf') return 'PDF'
   if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return 'IMG'
   return 'DOC'
-}
-
-function getFileExtension(filename) {
-  if (!filename) return ''
-  const parts = String(filename).split('.')
-  return parts.length > 1 ? parts.pop().toLowerCase() : ''
 }
 
 function formatBytes(bytes) {
@@ -82,18 +67,11 @@ export default function AgencyDocumentWorkspace({
   const [studentFilter, setStudentFilter] = useState('ALL')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('PENDING')
-  const [groupBy, setGroupBy] = useState('QUEUE')
-  const [selectedDocId, setSelectedDocId] = useState(null)
+  const [groupBy, setGroupBy] = useState('LIST')
+  const [page, setPage] = useState(1)
 
   const [rejectingDocId, setRejectingDocId] = useState(null)
   const [rejectComment, setRejectComment] = useState('')
-
-  const [previewState, setPreviewState] = useState({
-    docId: null,
-    blobUrl: '',
-    contentType: '',
-    error: '',
-  })
 
   const statusCounts = useMemo(() => {
     const counts = { PENDING: 0, VERIFIED: 0, REJECTED: 0, ALL: documents.length }
@@ -159,67 +137,20 @@ export default function AgencyDocumentWorkspace({
           studentName: doc.student_name || (doc.student ? `Student #${doc.student}` : 'Student'),
           docs: [],
           pending: 0,
-          verified: 0,
         })
       }
       const group = groups.get(key)
       group.docs.push(doc)
       if (doc.verification_status === 'PENDING') group.pending += 1
-      if (doc.verification_status === 'VERIFIED') group.verified += 1
     }
     return [...groups.values()]
   }, [filteredDocuments])
 
-  const activeDoc = useMemo(() => {
-    if (!filteredDocuments.length) return null
-    return filteredDocuments.find((doc) => doc.id === selectedDocId) || filteredDocuments[0]
-  }, [filteredDocuments, selectedDocId])
-
-  const activeDocId = activeDoc?.id || null
-
-  useEffect(() => {
-    if (!activeDocId) return undefined
-    let active = true
-    let createdUrl = ''
-
-    fetchDocumentPreviewBlob(activeDocId)
-      .then(({ blobUrl, contentType }) => {
-        if (!active) {
-          URL.revokeObjectURL(blobUrl)
-          return
-        }
-        createdUrl = blobUrl
-        setPreviewState({
-          docId: activeDocId,
-          blobUrl,
-          contentType,
-          error: '',
-        })
-      })
-      .catch((requestError) => {
-        if (!active) return
-        setPreviewState({
-          docId: activeDocId,
-          blobUrl: '',
-          contentType: '',
-          error: requestError.message || 'Could not load inline document preview.',
-        })
-      })
-
-    return () => {
-      active = false
-      if (createdUrl) URL.revokeObjectURL(createdUrl)
-    }
-  }, [activeDocId])
-
-  const nextPendingDoc = useMemo(
-    () =>
-      filteredDocuments.find(
-        (doc) => doc.verification_status === 'PENDING' && doc.id !== activeDocId,
-      ) ||
-      documents.find((doc) => doc.verification_status === 'PENDING' && doc.id !== activeDocId) ||
-      null,
-    [filteredDocuments, documents, activeDocId],
+  const totalPages = Math.max(1, Math.ceil(filteredDocuments.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const visibleDocuments = filteredDocuments.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
   )
 
   const hasActiveFilters =
@@ -233,181 +164,225 @@ export default function AgencyDocumentWorkspace({
     setStudentFilter('ALL')
     setCategoryFilter('ALL')
     setStatusFilter('ALL')
+    setPage(1)
   }
 
-  async function handleVerifyActive(docId) {
+  async function handleVerifyRow(docId) {
     setRejectingDocId(null)
     setRejectComment('')
-    const upcomingPending = filteredDocuments.find(
-      (doc) => doc.verification_status === 'PENDING' && doc.id !== docId,
-    )
-    const ok = await onVerify(docId, 'VERIFIED')
-    if (ok && upcomingPending && statusFilter === 'PENDING') {
-      setSelectedDocId(upcomingPending.id)
-    }
+    await onVerify(docId, 'VERIFIED')
   }
 
-  async function handleRejectActive(event, docId) {
+  async function handleRejectSubmit(event, docId) {
     event.preventDefault()
-    const upcomingPending = filteredDocuments.find(
-      (doc) => doc.verification_status === 'PENDING' && doc.id !== docId,
-    )
     const ok = await onReject(docId, rejectComment)
     if (ok) {
       setRejectingDocId(null)
       setRejectComment('')
-      if (upcomingPending && statusFilter === 'PENDING') {
-        setSelectedDocId(upcomingPending.id)
-      }
     }
   }
 
-  const isPreviewLoading = Boolean(activeDocId && previewState.docId !== activeDocId)
-  const activeExt = getFileExtension(activeDoc?.original_filename || activeDoc?.document_name)
-  const activeMime = String(previewState.contentType || '').toLowerCase()
-  const activeIsImage =
-    activeMime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(activeExt)
-  const activeIsPdf = activeMime.includes('pdf') || activeExt === 'pdf'
-  const activeIsLocked = Boolean(
-    activeDoc?.application &&
-      activeDoc?.application_status &&
-      !EDITABLE_APPLICATION_STATUSES.has(activeDoc.application_status),
-  )
+  function renderDocumentRows(docsList, { showStudentCol = true } = {}) {
+    const colSpan = showStudentCol ? 6 : 5
+    return docsList.map((doc) => {
+      const fileTag = getFileTypeTag(doc.original_filename || doc.document_name)
+      const isLocked = Boolean(
+        doc.application &&
+          doc.application_status &&
+          !EDITABLE_APPLICATION_STATUSES.has(doc.application_status),
+      )
+      const isBusy = busyId === `verify-${doc.id}`
+      const isRejecting = rejectingDocId === doc.id
 
-  function renderQueueCard(doc) {
-    const isSelected = activeDoc?.id === doc.id
-    const fileTag = getFileTypeTag(doc.original_filename || doc.document_name)
-    const isLocked = Boolean(
-      doc.application &&
-        doc.application_status &&
-        !EDITABLE_APPLICATION_STATUSES.has(doc.application_status),
-    )
-
-    return (
-      <button
-        key={doc.id}
-        type="button"
-        className={`agency-doc-item${isSelected ? ' is-active' : ''}`}
-        onClick={() => {
-          setSelectedDocId(doc.id)
-          if (rejectingDocId && rejectingDocId !== doc.id) {
-            setRejectingDocId(null)
-            setRejectComment('')
-          }
-          onClearError?.()
-        }}
-      >
-        <span className={`doc-file-badge ${fileTag === 'PDF' ? 'is-pdf' : 'is-img'}`}>
-          {fileTag}
-        </span>
-        <div className="agency-doc-item-body">
-          <div className="agency-doc-item-top">
-            <strong>{doc.document_name}</strong>
-            <StatusBadge status={doc.verification_status?.toLowerCase()} />
-          </div>
-          <div className="agency-doc-item-file">
-            {doc.original_filename || 'Uploaded document'}
-          </div>
-          <div className="agency-doc-item-meta">
-            <span>
-              <User size={12} /> {doc.student_name || `Student #${doc.student}`}
-            </span>
-            <span className="agency-doc-mini-pill">
-              {categoryLabel[doc.document_category] || doc.document_category}
-            </span>
-            {doc.application_number && (
-              <span className="agency-doc-mini-pill is-app">{doc.application_number}</span>
-            )}
-            {isLocked && (
-              <span className="agency-doc-mini-pill is-lock">
-                <Lock size={11} /> Locked
+      return (
+        <Fragment key={doc.id}>
+          <tr>
+            <td>
+              <span className="application-cell">
+                <span className={`doc-file-badge ${fileTag === 'PDF' ? 'is-pdf' : 'is-img'}`}>
+                  {fileTag}
+                </span>
+                <span>
+                  <strong>{doc.document_name}</strong>
+                  <small>
+                    {doc.original_filename || 'Uploaded file'}
+                    {doc.file_size ? ` · ${formatBytes(doc.file_size)}` : ''}
+                  </small>
+                </span>
               </span>
+            </td>
+            {showStudentCol && (
+              <td>
+                {doc.student ? (
+                  <Link className="subtle-link" to={`/students/${doc.student}`}>
+                    {doc.student_name || `Student #${doc.student}`}
+                  </Link>
+                ) : (
+                  doc.student_name || '—'
+                )}
+              </td>
             )}
-          </div>
-        </div>
-      </button>
-    )
+            <td>
+              <span className="doc-cat-pill">
+                {categoryLabel[doc.document_category] || doc.document_category}
+              </span>
+            </td>
+            <td>
+              <div>{formatDate(doc.uploaded_at || doc.created_at)}</div>
+              {doc.application ? (
+                <small style={{ color: '#64748b' }}>
+                  <Link className="subtle-link" style={{ fontSize: '11.5px' }} to={`/applications/${doc.application}`}>
+                    {doc.application_number || `App #${doc.application}`}
+                  </Link>
+                </small>
+              ) : (
+                <small style={{ color: '#64748b' }}>Profile vault</small>
+              )}
+              {isLocked && (
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: '#475569',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    marginTop: '3px',
+                  }}
+                >
+                  <Lock size={11} /> Locked
+                </div>
+              )}
+            </td>
+            <td>
+              <StatusBadge status={doc.verification_status?.toLowerCase()} />
+              {(doc.verified_by_agency_name || doc.verified_by_name) && (
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px' }}>
+                  By: {doc.verified_by_agency_name || doc.verified_by_name}
+                </div>
+              )}
+              {doc.review_comments && (
+                <div style={{ fontSize: '11.5px', color: '#b91c1c', marginTop: '2px', whiteSpace: 'normal', maxWidth: '220px' }}>
+                  Note: {doc.review_comments}
+                </div>
+              )}
+            </td>
+            <td>
+              <div className="doc-row-actions">
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => onOpenFullPreview(doc)}
+                  title="Preview document"
+                >
+                  <Eye size={14} /> View
+                </button>
+                <a
+                  className="secondary-button compact-button"
+                  href={getDocumentDownloadUrl(doc.id)}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  title="Download file"
+                >
+                  <Download size={14} />
+                </a>
+                {!isLocked && doc.verification_status !== 'VERIFIED' && (
+                  <button
+                    type="button"
+                    className="primary-button compact-button"
+                    disabled={isBusy}
+                    onClick={() => handleVerifyRow(doc.id)}
+                  >
+                    <CheckCircle2 size={14} /> {isBusy ? 'Saving…' : 'Verify'}
+                  </button>
+                )}
+                {!isLocked && doc.verification_status !== 'REJECTED' && (
+                  <button
+                    type="button"
+                    className="secondary-button compact-button agency-reject-trigger"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setRejectingDocId((curr) => (curr === doc.id ? null : doc.id))
+                      setRejectComment('')
+                      onClearError?.()
+                    }}
+                  >
+                    <XCircle size={14} /> Reject
+                  </button>
+                )}
+              </div>
+            </td>
+          </tr>
+          {isRejecting && !isLocked && (
+            <tr>
+              <td colSpan={colSpan} style={{ background: '#fef2f2', padding: '14px 16px' }}>
+                <form
+                  className="agency-reject-form"
+                  style={{ border: 0, padding: 0, background: 'transparent' }}
+                  onSubmit={(e) => handleRejectSubmit(e, doc.id)}
+                >
+                  <div className="agency-reject-chips">
+                    <span style={{ fontSize: '12px', color: '#7f1d1d', fontWeight: 600 }}>
+                      Quick reasons:
+                    </span>
+                    {QUICK_REJECT_REASONS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className="agency-chip-btn"
+                        onClick={() => setRejectComment(preset)}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <input
+                      aria-label={`Rejection reason for ${doc.document_name}`}
+                      className="toolbar-select"
+                      required
+                      minLength={5}
+                      placeholder="Enter clear rejection reason for the student (min 5 characters)…"
+                      value={rejectComment}
+                      onChange={(e) => setRejectComment(e.target.value)}
+                      style={{ flex: '1 1 280px' }}
+                    />
+                    <button
+                      type="submit"
+                      className="primary-button compact-button agency-confirm-reject-btn"
+                      disabled={isBusy}
+                    >
+                      {isBusy ? 'Saving…' : 'Confirm Reject'}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button compact-button"
+                      onClick={() => {
+                        setRejectingDocId(null)
+                        setRejectComment('')
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+          )}
+        </Fragment>
+      )
+    })
   }
 
   return (
     <div className="page-stack">
       <section className="page-heading">
         <div>
-          <p className="eyebrow">AGENCY VERIFICATION DESK</p>
+          <p className="eyebrow">DOCUMENT VERIFICATION</p>
           <h1>Document Verification Queue</h1>
           <p className="muted-copy">
-            Preview student-uploaded documents side-by-side, verify authentic records, or send clear
-            rejection feedback. Only students can upload or replace files.
+            Filter linked student documents, preview files cleanly, and verify or request corrections.
           </p>
         </div>
-        {nextPendingDoc && (
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => {
-              setStatusFilter('PENDING')
-              setSelectedDocId(nextPendingDoc.id)
-              setRejectingDocId(null)
-            }}
-          >
-            Jump to Next Pending ({statusCounts.PENDING}) <ArrowRight size={16} />
-          </button>
-        )}
-      </section>
-
-      <section className="agency-doc-kpi-grid" aria-label="Verification status summary">
-        {[
-          {
-            key: 'PENDING',
-            label: 'Pending Review',
-            count: statusCounts.PENDING,
-            hint: 'Awaiting your check',
-            tone: 'is-amber',
-            icon: ShieldCheck,
-          },
-          {
-            key: 'VERIFIED',
-            label: 'Verified',
-            count: statusCounts.VERIFIED,
-            hint: 'Ready for applications',
-            tone: 'is-green',
-            icon: CheckCircle2,
-          },
-          {
-            key: 'REJECTED',
-            label: 'Rejected',
-            count: statusCounts.REJECTED,
-            hint: 'Waiting for student re-upload',
-            tone: 'is-red',
-            icon: XCircle,
-          },
-          {
-            key: 'ALL',
-            label: 'All Linked Docs',
-            count: statusCounts.ALL,
-            hint: 'Across linked students',
-            tone: 'is-blue',
-            icon: FolderCheck,
-          },
-        ].map((card) => {
-          const CardIcon = card.icon
-          const active = statusFilter === card.key
-          return (
-            <button
-              key={card.key}
-              type="button"
-              className={`agency-doc-kpi-card ${card.tone}${active ? ' is-selected' : ''}`}
-              onClick={() => setStatusFilter(card.key)}
-            >
-              <div className="agency-doc-kpi-head">
-                <span>{card.label}</span>
-                <CardIcon size={18} />
-              </div>
-              <strong>{card.count}</strong>
-              <small>{card.hint}</small>
-            </button>
-          )
-        })}
       </section>
 
       {actionError && (
@@ -416,22 +391,51 @@ export default function AgencyDocumentWorkspace({
         </div>
       )}
 
-      <section className="panel agency-doc-toolbar-panel">
-        <div className="agency-doc-toolbar">
-          <div className="search-field" style={{ flex: '1 1 240px' }}>
+      <section className="panel list-panel">
+        <div className="app-status-tabs-row" role="tablist" aria-label="Verification status tabs">
+          {[
+            ['PENDING', 'Pending'],
+            ['VERIFIED', 'Verified'],
+            ['REJECTED', 'Rejected'],
+            ['ALL', 'All Documents'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === key}
+              className={`status-pill-btn${statusFilter === key ? ' active' : ''}`}
+              onClick={() => {
+                setStatusFilter(key)
+                setPage(1)
+              }}
+            >
+              {label} ({statusCounts[key]})
+            </button>
+          ))}
+        </div>
+
+        <div className="list-toolbar doc-filter-toolbar">
+          <div className="search-field">
             <Search size={18} />
             <input
               aria-label="Search linked student documents"
-              placeholder="Search student, document name, filename, or APP #…"
+              placeholder="Search student, document name, file name, or APP #…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
             />
             {search && (
               <button
                 type="button"
                 className="search-clear-btn"
                 aria-label="Clear search"
-                onClick={() => setSearch('')}
+                onClick={() => {
+                  setSearch('')
+                  setPage(1)
+                }}
               >
                 <X size={14} />
               </button>
@@ -442,13 +446,16 @@ export default function AgencyDocumentWorkspace({
             aria-label="Filter by linked student"
             className="toolbar-select"
             value={studentFilter}
-            onChange={(e) => setStudentFilter(e.target.value)}
+            onChange={(e) => {
+              setStudentFilter(e.target.value)
+              setPage(1)
+            }}
           >
             <option value="ALL">All Students ({studentOptions.length})</option>
             {studentOptions.map((student) => (
               <option key={student.id} value={student.id}>
                 {student.name}
-                {student.pending ? ` · ${student.pending} pending` : ` · ${student.total} docs`}
+                {student.pending ? ` (${student.pending} pending)` : ` (${student.total})`}
               </option>
             ))}
           </select>
@@ -457,7 +464,10 @@ export default function AgencyDocumentWorkspace({
             aria-label="Filter by category"
             className="toolbar-select"
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value)
+              setPage(1)
+            }}
           >
             <option value="ALL">All Categories</option>
             {CATEGORIES.map(([value, label]) => (
@@ -467,25 +477,13 @@ export default function AgencyDocumentWorkspace({
             ))}
           </select>
 
-          <select
-            aria-label="Filter by verification status"
-            className="toolbar-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="ALL">All Statuses ({statusCounts.ALL})</option>
-            <option value="PENDING">Pending ({statusCounts.PENDING})</option>
-            <option value="VERIFIED">Verified ({statusCounts.VERIFIED})</option>
-            <option value="REJECTED">Rejected ({statusCounts.REJECTED})</option>
-          </select>
-
           <div className="agency-doc-mode-toggle" role="group" aria-label="List grouping mode">
             <button
               type="button"
-              className={`agency-mode-btn${groupBy === 'QUEUE' ? ' active' : ''}`}
-              onClick={() => setGroupBy('QUEUE')}
+              className={`agency-mode-btn${groupBy === 'LIST' ? ' active' : ''}`}
+              onClick={() => setGroupBy('LIST')}
             >
-              <Layers size={14} /> Queue
+              <Layers size={14} /> Table
             </button>
             <button
               type="button"
@@ -505,21 +503,24 @@ export default function AgencyDocumentWorkspace({
               <RotateCcw size={14} /> Reset
             </button>
           )}
-        </div>
-      </section>
 
-      {!filteredDocuments.length ? (
-        <section className="panel">
+          <span className="result-count">
+            {filteredDocuments.length} of {documents.length}
+          </span>
+        </div>
+
+        {!filteredDocuments.length ? (
           <EmptyState
+            icon={FileText}
             title={
               statusFilter === 'PENDING' && statusCounts.PENDING === 0 && documents.length > 0
-                ? 'All caught up — no pending documents!'
-                : 'No matching student documents'
+                ? 'All caught up — no pending documents'
+                : 'No matching documents'
             }
             description={
               statusFilter === 'PENDING' && statusCounts.PENDING === 0 && documents.length > 0
                 ? 'Every uploaded document from your linked students has already been reviewed.'
-                : 'Try adjusting your search or filters to view other documents.'
+                : 'Adjust or reset your search and filters to view other documents.'
             }
             action={
               hasActiveFilters ? (
@@ -533,334 +534,93 @@ export default function AgencyDocumentWorkspace({
               ) : null
             }
           />
-        </section>
-      ) : (
-        <div className="agency-doc-workbench">
-          {/* Left Queue / Student Folder List */}
-          <aside className="panel agency-doc-queue-pane">
-            <div className="agency-doc-pane-head">
-              <div>
-                <strong>
-                  {groupBy === 'STUDENT' ? 'Student Folders' : 'Verification Queue'}
-                </strong>
-                <p className="muted-copy" style={{ margin: 0, fontSize: '12px' }}>
-                  {filteredDocuments.length}{' '}
-                  {filteredDocuments.length === 1 ? 'document' : 'documents'} shown
-                </p>
+        ) : groupBy === 'STUDENT' ? (
+          <div style={{ display: 'grid', gap: '14px', padding: '16px' }}>
+            {groupedByStudent.map((group) => (
+              <div
+                key={group.studentId || group.studentName}
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  overflow: 'hidden',
+                  background: '#ffffff',
+                }}
+              >
+                <div className="doc-student-group-head">
+                  {group.studentId ? (
+                    <Link className="subtle-link" to={`/students/${group.studentId}`}>
+                      {group.studentName}
+                    </Link>
+                  ) : (
+                    <strong>{group.studentName}</strong>
+                  )}
+                  <span>
+                    {group.pending} pending · {group.docs.length} total
+                  </span>
+                </div>
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Document</th>
+                        <th>Category</th>
+                        <th>Uploaded</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>{renderDocumentRows(group.docs, { showStudentCol: false })}</tbody>
+                  </table>
+                </div>
               </div>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  className="subtle-link"
-                  style={{ background: 'none', border: 0, cursor: 'pointer' }}
-                  onClick={resetAllFilters}
-                >
-                  Reset filters
-                </button>
-              )}
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Document</th>
+                    <th>Student</th>
+                    <th>Category</th>
+                    <th>Uploaded</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>{renderDocumentRows(visibleDocuments, { showStudentCol: true })}</tbody>
+              </table>
             </div>
 
-            <div className="agency-doc-list-scroll">
-              {groupBy === 'STUDENT'
-                ? groupedByStudent.map((group) => (
-                    <div className="agency-doc-student-group" key={group.studentId || group.studentName}>
-                      <div className="agency-doc-student-head">
-                        <div>
-                          {group.studentId ? (
-                            <Link className="subtle-link" to={`/students/${group.studentId}`}>
-                              {group.studentName}
-                            </Link>
-                          ) : (
-                            <strong>{group.studentName}</strong>
-                          )}
-                          <span className="muted-copy" style={{ fontSize: '12px', marginLeft: '8px' }}>
-                            {group.pending} pending · {group.docs.length} total
-                          </span>
-                        </div>
-                      </div>
-                      <div className="agency-doc-group-items">
-                        {group.docs.map((doc) => renderQueueCard(doc))}
-                      </div>
-                    </div>
-                  ))
-                : filteredDocuments.map((doc) => renderQueueCard(doc))}
-            </div>
-          </aside>
-
-          {/* Right Inspector & Live Preview Panel */}
-          <section className="panel agency-doc-inspector" aria-label="Document review panel">
-            {activeDoc && (
-              <>
-                <div className="agency-doc-inspector-head">
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span className="doc-cat-pill">
-                        {categoryLabel[activeDoc.document_category] || activeDoc.document_category}
-                      </span>
-                      <StatusBadge status={activeDoc.verification_status?.toLowerCase()} />
-                      {activeIsLocked && (
-                        <span className="agency-doc-mini-pill is-lock">
-                          <Lock size={12} /> Locked ({activeDoc.application_status.replaceAll('_', ' ')})
-                        </span>
-                      )}
-                    </div>
-                    <h2 style={{ margin: '8px 0 2px' }}>{activeDoc.document_name}</h2>
-                    <p className="muted-copy" style={{ margin: 0, fontSize: '13px' }}>
-                      Uploaded by{' '}
-                      {activeDoc.student ? (
-                        <Link className="subtle-link" to={`/students/${activeDoc.student}`}>
-                          {activeDoc.student_name || `Student #${activeDoc.student}`}
-                        </Link>
-                      ) : (
-                        <strong>{activeDoc.student_name || 'Student'}</strong>
-                      )}
-                      {' · '}
-                      {formatDate(activeDoc.uploaded_at || activeDoc.created_at)}
-                      {activeDoc.file_size ? ` · ${formatBytes(activeDoc.file_size)}` : ''}
-                    </p>
-                  </div>
-
-                  <div className="doc-row-actions">
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
-                      onClick={() => onOpenFullPreview(activeDoc)}
-                      title="Expand full-screen preview"
-                    >
-                      <Maximize2 size={14} /> Expand
-                    </button>
-                    <a
-                      className="secondary-button compact-button"
-                      href={getDocumentPreviewUrl(activeDoc.id)}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={14} /> Open tab
-                    </a>
-                    <a
-                      className="secondary-button compact-button"
-                      href={getDocumentDownloadUrl(activeDoc.id)}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <Download size={14} /> Download
-                    </a>
-                  </div>
-                </div>
-
-                <div className="agency-doc-meta-strip">
-                  <div className="info-item">
-                    <span>Original File</span>
-                    <strong>{activeDoc.original_filename || '—'}</strong>
-                  </div>
-                  {activeDoc.identity_type && (
-                    <div className="info-item">
-                      <span>Identity Type</span>
-                      <strong>{activeDoc.identity_type}</strong>
-                    </div>
-                  )}
-                  {(activeDoc.education_level || activeDoc.education_qualification) && (
-                    <div className="info-item">
-                      <span>Qualification</span>
-                      <strong>
-                        <GraduationCap size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-                        {[activeDoc.education_level, activeDoc.education_qualification]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </strong>
-                    </div>
-                  )}
-                  <div className="info-item">
-                    <span>Application</span>
-                    <strong>
-                      {activeDoc.application ? (
-                        <Link className="subtle-link" to={`/applications/${activeDoc.application}`}>
-                          {activeDoc.application_number || `#${activeDoc.application}`}
-                        </Link>
-                      ) : (
-                        'Profile repository (unattached)'
-                      )}
-                    </strong>
-                  </div>
-                  {(activeDoc.verified_by_agency_name || activeDoc.verified_by_name) && (
-                    <div className="info-item">
-                      <span>Last Reviewed By</span>
-                      <strong>
-                        {activeDoc.verified_by_agency_name || activeDoc.verified_by_name}
-                        {activeDoc.verified_by_agency_name && activeDoc.verified_by_name
-                          ? ` (${activeDoc.verified_by_name})`
-                          : ''}
-                      </strong>
-                    </div>
-                  )}
-                </div>
-
-                {activeDoc.review_comments && (
-                  <div
-                    className={`justification-callout${
-                      activeDoc.verification_status === 'REJECTED' ? ' rejected' : ''
-                    }`}
+            {totalPages > 1 && (
+              <div className="pagination">
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={currentPage === 1}
+                    onClick={() => setPage(currentPage - 1)}
                   >
-                    <strong>Review Note</strong>
-                    <p>{activeDoc.review_comments}</p>
-                  </div>
-                )}
-
-                <div className="agency-doc-preview-box">
-                  {isPreviewLoading ? (
-                    <LoadingState label="Loading document preview…" />
-                  ) : previewState.error ? (
-                    <div className="doc-preview-fallback">
-                      <FileText size={32} />
-                      <p>{previewState.error}</p>
-                      <a
-                        className="primary-button compact-button"
-                        href={getDocumentDownloadUrl(activeDoc.id)}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <Download size={14} /> Download file
-                      </a>
-                    </div>
-                  ) : activeIsImage ? (
-                    <img
-                      alt={activeDoc.document_name}
-                      className="agency-doc-preview-image"
-                      src={previewState.blobUrl}
-                    />
-                  ) : activeIsPdf ? (
-                    <iframe
-                      className="agency-doc-preview-frame"
-                      src={previewState.blobUrl}
-                      title={`Inline preview of ${activeDoc.document_name}`}
-                    />
-                  ) : (
-                    <div className="doc-preview-fallback">
-                      <FileText size={32} />
-                      <p>Inline preview is not supported for this file format.</p>
-                      <a
-                        className="primary-button compact-button"
-                        href={getDocumentDownloadUrl(activeDoc.id)}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <Download size={14} /> Download file
-                      </a>
-                    </div>
-                  )}
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={currentPage === totalPages}
+                    onClick={() => setPage(currentPage + 1)}
+                  >
+                    Next
+                  </button>
                 </div>
-
-                <div className="agency-doc-decision-bar">
-                  {activeIsLocked ? (
-                    <div className="muted-copy" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Lock size={15} />
-                      <span>
-                        This document is locked while attached to a{' '}
-                        <strong>{activeDoc.application_status.replaceAll('_', ' ')}</strong> application.
-                      </span>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="agency-doc-decision-actions">
-                        {activeDoc.verification_status !== 'VERIFIED' && (
-                          <button
-                            type="button"
-                            className="primary-button"
-                            disabled={busyId === `verify-${activeDoc.id}`}
-                            onClick={() => handleVerifyActive(activeDoc.id)}
-                          >
-                            <CheckCircle2 size={16} />
-                            {busyId === `verify-${activeDoc.id}` ? 'Verifying…' : 'Approve & Verify'}
-                          </button>
-                        )}
-                        {activeDoc.verification_status !== 'REJECTED' && (
-                          <button
-                            type="button"
-                            className="secondary-button agency-reject-trigger"
-                            disabled={busyId === `verify-${activeDoc.id}`}
-                            onClick={() => {
-                              setRejectingDocId((curr) =>
-                                curr === activeDoc.id ? null : activeDoc.id,
-                              )
-                              setRejectComment('')
-                              onClearError?.()
-                            }}
-                          >
-                            <XCircle size={16} /> Reject Document
-                          </button>
-                        )}
-                        {nextPendingDoc && (
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => {
-                              setSelectedDocId(nextPendingDoc.id)
-                              setRejectingDocId(null)
-                            }}
-                          >
-                            Skip to Next Pending <ArrowRight size={15} />
-                          </button>
-                        )}
-                      </div>
-
-                      {rejectingDocId === activeDoc.id && (
-                        <form
-                          className="agency-reject-form"
-                          onSubmit={(e) => handleRejectActive(e, activeDoc.id)}
-                        >
-                          <div className="agency-reject-chips">
-                            <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>
-                              Quick reasons:
-                            </span>
-                            {QUICK_REJECT_REASONS.map((preset) => (
-                              <button
-                                key={preset}
-                                type="button"
-                                className="agency-chip-btn"
-                                onClick={() => setRejectComment(preset)}
-                              >
-                                {preset}
-                              </button>
-                            ))}
-                          </div>
-                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                            <input
-                              aria-label={`Rejection reason for ${activeDoc.document_name}`}
-                              required
-                              minLength={5}
-                              placeholder="Enter clear reason for the student (min 5 characters)…"
-                              value={rejectComment}
-                              onChange={(e) => setRejectComment(e.target.value)}
-                              style={{ flex: '1 1 260px' }}
-                            />
-                            <button
-                              type="submit"
-                              className="primary-button agency-confirm-reject-btn"
-                              disabled={busyId === `verify-${activeDoc.id}`}
-                            >
-                              {busyId === `verify-${activeDoc.id}` ? 'Saving…' : 'Confirm Reject'}
-                            </button>
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              onClick={() => {
-                                setRejectingDocId(null)
-                                setRejectComment('')
-                              }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </form>
-                      )}
-                    </>
-                  )}
-                </div>
-              </>
+              </div>
             )}
-          </section>
-        </div>
-      )}
+          </>
+        )}
+      </section>
     </div>
   )
 }

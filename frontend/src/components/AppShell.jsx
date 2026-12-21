@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
+import GlobalAlertBar from './GlobalAlertBar'
 import { useAuth } from '../context/useAuth'
 import { signOut } from '../services/authService'
 
@@ -181,6 +182,7 @@ export default function AppShell() {
             </div>
           </div>
         </header>
+        <GlobalAlertBar />
         <div className="page-content">
           <Outlet />
         </div>

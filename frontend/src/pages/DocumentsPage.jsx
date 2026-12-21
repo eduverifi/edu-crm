@@ -38,6 +38,7 @@ import {
   uploadDocumentWithDetails,
   verifyDocument,
 } from '../services/documentService'
+import { useSyncedError } from '../utils/alertBus'
 
 const VALID_CATEGORIES = new Set(CATEGORIES.map(([value]) => value))
 const EDITABLE_APPLICATION_STATUSES = new Set(['draft', 'ready', 'more_info'])
@@ -83,6 +84,8 @@ export default function DocumentsPage() {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
+
+  useSyncedError(actionError, { title: 'Document action error' })
 
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState(validInitialCategory || 'ALL')

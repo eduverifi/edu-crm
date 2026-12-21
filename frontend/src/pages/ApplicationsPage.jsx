@@ -20,6 +20,7 @@ const UNIVERSITY_TABS = [
   ['submitted', 'Submitted'],
   ['under_review', 'Under review'],
   ['more_info', 'More info'],
+  ['waitlisted', 'Waitlisted'],
   ['accepted', 'Accepted'],
   ['rejected', 'Rejected'],
 ]
@@ -31,6 +32,7 @@ const APPLICANT_TABS = [
   ['submitted', 'Submitted'],
   ['under_review', 'Under review'],
   ['more_info', 'More info'],
+  ['waitlisted', 'Waitlisted'],
   ['accepted', 'Accepted'],
   ['rejected', 'Rejected'],
 ]

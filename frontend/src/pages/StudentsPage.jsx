@@ -1,23 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Copy, Plus, Search, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowUpRight, Copy, Search, UserCheck, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
+import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
-import { countryOptions } from '../constants/countries'
 import { useAuth } from '../context/useAuth'
-import { getAgencyLinks, onboardOrLinkStudent } from '../services/studentService'
-
-const emptyOnboardForm = {
-  email_address: '',
-  first_name: '',
-  last_name: '',
-  mobile_number: '',
-  country: '',
-  document_type: 'PASSPORT',
-  issuing_country: '',
-  document_number: '',
-}
+import { getAgencyLinks } from '../services/studentService'
 
 export default function StudentsPage() {
   const { user } = useAuth()
@@ -27,12 +15,6 @@ export default function StudentsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [copiedInvite, setCopiedInvite] = useState(false)
-
-  const [showAddForm, setShowAddForm] = useState(false)
-  const [form, setForm] = useState(emptyOnboardForm)
-  const [submitting, setSubmitting] = useState(false)
-  const [actionError, setActionError] = useState('')
-  const [actionSuccess, setActionSuccess] = useState('')
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -49,53 +31,6 @@ export default function StudentsPage() {
   useEffect(() => {
     load()
   }, [load])
-
-  async function handleOnboardOrLink(event) {
-    event.preventDefault()
-    setActionError('')
-    setActionSuccess('')
-    const email = form.email_address.trim()
-    const docNumber = form.document_number.trim()
-    const mobile = form.mobile_number.trim()
-    if (!email && !docNumber) {
-      setActionError('Enter an email address or ID / passport number.')
-      return
-    }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setActionError('Enter a valid email address.')
-      return
-    }
-    if (mobile) {
-      const digits = mobile.replace(/\D/g, '')
-      if (!/^\+?[\d\s().-]{7,25}$/.test(mobile) || digits.length < 7 || digits.length > 15) {
-        setActionError('Enter a valid mobile number (7 to 15 digits).')
-        return
-      }
-    }
-    if (docNumber && form.document_type === 'PASSPORT' && !form.issuing_country.trim()) {
-      setActionError('Issuing country is required when entering a passport number.')
-      return
-    }
-    setSubmitting(true)
-    try {
-      const result = await onboardOrLinkStudent({
-        ...form,
-        email_address: email,
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        mobile_number: mobile,
-        document_number: docNumber,
-      })
-      setActionSuccess(result.detail || 'Student processed successfully.')
-      setForm(emptyOnboardForm)
-      setShowAddForm(false)
-      await load({ silent: true })
-    } catch (requestError) {
-      setActionError(requestError.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -140,26 +75,14 @@ export default function StudentsPage() {
           <p className="eyebrow">STUDENT MANAGEMENT</p>
           <h1>My Students</h1>
           <p className="muted-copy">
-            Add a new student or send a link request by email or passport number if they already have an account.
+            View students linked to your agency, check document readiness, and open approved student profiles.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {inviteUrl && (
-            <button type="button" className="secondary-button" onClick={copyInviteUrl}>
-              <Copy size={16} /> {copiedInvite ? 'Invite Link Copied!' : `Invite Link (${user.agency_invite_code})`}
-            </button>
-          )}
-          <button
-            className="primary-button"
-            type="button"
-            onClick={() => {
-              setShowAddForm((open) => !open)
-              setActionError('')
-            }}
-          >
-            <Plus size={17} /> {showAddForm ? 'Close Form' : 'Add or Link Student'}
+        {inviteUrl && (
+          <button type="button" className="secondary-button" onClick={copyInviteUrl}>
+            <Copy size={16} /> {copiedInvite ? 'Invite Link Copied!' : `Invite Link (${user.agency_invite_code})`}
           </button>
-        </div>
+        )}
       </section>
 
       <section className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }} aria-label="Student link summary">
@@ -188,118 +111,6 @@ export default function StudentsPage() {
           </div>
         </article>
       </section>
-
-      {actionError && <div className="inline-error" role="alert">{actionError}</div>}
-      <SuccessBanner message={actionSuccess} onDismiss={() => setActionSuccess('')} />
-
-      {showAddForm && (
-        <form className="panel student-form form-container" noValidate onSubmit={handleOnboardOrLink}>
-          <div className="panel-heading">
-            <div>
-              <h2>Add or Link Student</h2>
-              <p>If an existing student matches this email or identity document, a link request will be sent for their approval.</p>
-            </div>
-          </div>
-          <div className="form-grid">
-            <label className="form-field" htmlFor="onboard-email">
-              <span>Email address</span>
-              <input
-                id="onboard-email"
-                type="email"
-                placeholder="student@example.com"
-                value={form.email_address}
-                onChange={(e) => setForm({ ...form, email_address: e.target.value })}
-              />
-            </label>
-            <label className="form-field" htmlFor="onboard-first">
-              <span>First name (required for new student)</span>
-              <input
-                id="onboard-first"
-                placeholder="First name"
-                value={form.first_name}
-                onChange={(e) => setForm({ ...form, first_name: e.target.value })}
-              />
-            </label>
-            <label className="form-field" htmlFor="onboard-last">
-              <span>Last name</span>
-              <input
-                id="onboard-last"
-                placeholder="Last name"
-                value={form.last_name}
-                onChange={(e) => setForm({ ...form, last_name: e.target.value })}
-              />
-            </label>
-            <label className="form-field" htmlFor="onboard-mobile">
-              <span>Mobile number</span>
-              <input
-                id="onboard-mobile"
-                placeholder="+91 98765 43210"
-                value={form.mobile_number}
-                onChange={(e) => setForm({ ...form, mobile_number: e.target.value })}
-              />
-            </label>
-            <label className="form-field" htmlFor="onboard-country">
-              <span>Country</span>
-              <select
-                id="onboard-country"
-                value={form.country}
-                onChange={(e) => setForm({ ...form, country: e.target.value })}
-              >
-                {countryOptions.map(([optValue, optLabel]) => (
-                  <option key={optValue} value={optValue}>{optLabel}</option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field" htmlFor="onboard-doc-type">
-              <span>Primary ID type</span>
-              <select
-                id="onboard-doc-type"
-                value={form.document_type}
-                onChange={(e) => setForm({ ...form, document_type: e.target.value })}
-              >
-                <option value="PASSPORT">Passport</option>
-                <option value="NATIONAL_ID">National ID</option>
-                <option value="BIRTH_CERTIFICATE">Birth Certificate</option>
-                <option value="OTHER">Other</option>
-              </select>
-            </label>
-            <label className="form-field" htmlFor="onboard-doc-country">
-              <span>
-                ID issuing country
-                {form.document_number.trim() && form.document_type === 'PASSPORT' && (
-                  <b aria-hidden="true"> *</b>
-                )}
-              </span>
-              <select
-                id="onboard-doc-country"
-                value={form.issuing_country}
-                onChange={(e) => setForm({ ...form, issuing_country: e.target.value })}
-              >
-                {countryOptions.map(([optValue, optLabel]) => (
-                  <option key={optValue} value={optValue}>{optLabel}</option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field" htmlFor="onboard-doc-number">
-              <span>ID / Passport number</span>
-              <input
-                id="onboard-doc-number"
-                placeholder="Document number"
-                value={form.document_number}
-                onChange={(e) => setForm({ ...form, document_number: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="form-actions">
-            <button className="secondary-button" type="button" onClick={() => setShowAddForm(false)}>
-              Cancel
-            </button>
-            <button className="primary-button" disabled={submitting} type="submit">
-              {submitting ? 'Processing…' : 'Check & Add / Send Request'}
-            </button>
-          </div>
-        </form>
-      )}
 
       <section className="panel list-panel">
         <div className="list-toolbar">
@@ -394,7 +205,7 @@ export default function StudentsPage() {
         ) : (
           <EmptyState
             title={links.length ? 'No matching students' : 'No students linked yet'}
-            description="Click Add or Link Student above to onboard a new student or request access to an existing profile."
+            description="Share your agency invite code so students can connect their profile to your agency."
           />
         )}
       </section>

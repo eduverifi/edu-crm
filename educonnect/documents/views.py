@@ -69,6 +69,7 @@ def get_documents_for_user(user):
             "submitted",
             "under_review",
             "more_info",
+            "waitlisted",
             "accepted",
             "rejected",
         ]

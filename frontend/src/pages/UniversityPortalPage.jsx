@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
-  Building2,
   Check,
   Layers,
   Plus,
@@ -18,6 +17,7 @@ import StatusBadge from '../components/StatusBadge'
 import UniversityProfileSection from '../components/UniversityProfileSection'
 import { useAuth } from '../context/useAuth'
 import { getApplications } from '../services/applicationService'
+import { useSyncedError } from '../utils/alertBus'
 import {
   createCourse,
   createDepartment,
@@ -161,6 +161,8 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busyKey, setBusyKey] = useState('')
+
+  useSyncedError(actionError, { title: 'University portal error' })
 
   const [showDeptForm, setShowDeptForm] = useState(false)
   const [editingDeptId, setEditingDeptId] = useState(null)
@@ -489,7 +491,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   const activeCourses = courses.filter((c) => c.status === 'ACTIVE')
   const totalSeats = activeCourses.reduce((sum, item) => sum + Number(item.seat_available || 0), 0)
   const pendingReviewApps = applications.filter((a) =>
-    ['submitted', 'under_review'].includes(a.application_status),
+    ['submitted', 'under_review', 'waitlisted'].includes(a.application_status),
   )
 
   return (

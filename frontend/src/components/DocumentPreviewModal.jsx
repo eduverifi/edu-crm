@@ -145,11 +145,35 @@ export default function DocumentPreviewModal({ doc, categoryName, onClose }) {
               src={blobUrl}
             />
           ) : isPdf ? (
-            <iframe
+            <object
+              aria-label={`Preview of ${doc.document_name}`}
               className="doc-preview-frame"
-              src={blobUrl}
-              title={`Preview of ${doc.document_name}`}
-            />
+              data={blobUrl}
+              type="application/pdf"
+            >
+              <div className="doc-preview-fallback">
+                <FileText size={32} />
+                <p>Inline PDF preview is not available in this browser view.</p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <a
+                    className="secondary-button compact-button"
+                    href={getDocumentPreviewUrl(doc.id)}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <ExternalLink size={14} /> Open in new tab
+                  </a>
+                  <a
+                    className="primary-button compact-button"
+                    href={getDocumentDownloadUrl(doc.id)}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <Download size={14} /> Download PDF
+                  </a>
+                </div>
+              </div>
+            </object>
           ) : (
             <div className="doc-preview-fallback">
               <FileText size={32} />

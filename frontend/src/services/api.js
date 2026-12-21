@@ -50,6 +50,33 @@ async function csrfToken(base) {
   }
 }
 
+function formatFieldName(field) {
+  if (!field || field === 'non_field_errors' || field === 'detail') return ''
+  return field
+    .replaceAll('_', ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+}
+
+function extractMessageText(value) {
+  if (typeof value === 'string') return value.trim()
+  if (Array.isArray(value)) {
+    return value.map(extractMessageText).filter(Boolean).join(' ')
+  }
+  if (value && typeof value === 'object') {
+    if (value.message) return String(value.message).trim()
+    return Object.entries(value)
+      .map(([k, v]) => {
+        const label = formatFieldName(k)
+        const text = extractMessageText(v)
+        if (!text) return ''
+        return label ? `${label}: ${text}` : text
+      })
+      .filter(Boolean)
+      .join(' ')
+  }
+  return value == null ? '' : String(value)
+}
+
 // Extract a readable error message from Django responses
 function responseMessage(payload, status) {
   if (typeof payload === 'string') {
@@ -63,24 +90,20 @@ function responseMessage(payload, status) {
   }
 
   if (payload?.detail) {
-    return Array.isArray(payload.detail) ? payload.detail.join(' ') : payload.detail
+    return extractMessageText(payload.detail)
   }
 
   if (payload && typeof payload === 'object') {
-    return Object.entries(payload)
+    const combined = Object.entries(payload)
       .map(([field, messages]) => {
-        const detail = Array.isArray(messages)
-          ? messages
-              .map((message) =>
-                typeof message === 'string' ? message : message?.message,
-              )
-              .filter(Boolean)
-              .join(' ')
-          : messages
-
-        return `${field}: ${detail}`
+        const detail = extractMessageText(messages)
+        if (!detail) return ''
+        const label = formatFieldName(field)
+        return label ? `${label}: ${detail}` : detail
       })
+      .filter(Boolean)
       .join(' ')
+    if (combined) return combined
   }
 
   return `Request failed (${status}).`
@@ -138,6 +161,11 @@ export async function apiRequest(path, options = {}) {
       if (status) {
         throw new ApiError(responseMessage(payload, status), status, payload)
       }
+      throw new ApiError(
+        'Unable to reach the server. Please check your connection and try again.',
+        0,
+        null,
+      )
     }
 
     throw error

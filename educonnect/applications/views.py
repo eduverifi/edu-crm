@@ -47,7 +47,7 @@ from .transitions import (
     transition_application_status,
 )
 
-UNIVERSITY_VISIBLE_STATUSES = {"submitted", "under_review", "more_info", "accepted", "rejected"}
+UNIVERSITY_VISIBLE_STATUSES = {"submitted", "under_review", "more_info", "waitlisted", "accepted", "rejected"}
 
 
 def _accessible_applications(user):

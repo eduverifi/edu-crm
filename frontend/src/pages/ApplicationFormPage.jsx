@@ -49,10 +49,10 @@ import {
   uploadDocument,
 } from '../services/documentService'
 import { getStudents } from '../services/studentService'
+import { useSyncedError } from '../utils/alertBus'
 
 const initialValues = {
   student: '',
-  application_type: 'New Admission',
   university: '',
   course: '',
   application_number: '',
@@ -60,7 +60,6 @@ const initialValues = {
   application_status: 'draft',
   submission_method: '',
   external_reference: '',
-  notes: '',
 }
 
 let nextLocalEduSlot = 1
@@ -254,6 +253,12 @@ export default function ApplicationFormPage() {
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [existingAppId, setExistingAppId] = useState(null)
+
+  useSyncedError(error, {
+    title: 'Application form error',
+    actionLabel: existingAppId ? 'Open existing application' : '',
+    actionTo: existingAppId ? `/applications/${existingAppId}` : '',
+  })
 
   const selectedStudent = useMemo(
     () => students.find((item) => String(item.id) === String(values.student)) || null,
@@ -486,7 +491,6 @@ export default function ApplicationFormPage() {
         if (existing) {
           setValues({
             student: String(existing.student || ''),
-            application_type: 'New Admission',
             university: String(existing.university || ''),
             course: String(existing.course || ''),
             application_number: existing.application_number || '',
@@ -494,7 +498,6 @@ export default function ApplicationFormPage() {
             application_status: existing.application_status || 'draft',
             submission_method: existing.submission_method || '',
             external_reference: existing.external_reference || '',
-            notes: existing.notes || '',
           })
           const matchedStudent = studentList.find((s) => String(s.id) === String(existing.student))
           syncPersonalFormFromStudent(matchedStudent)
@@ -1048,7 +1051,6 @@ export default function ApplicationFormPage() {
       university: Number(values.university),
       course: Number(values.course),
       intake: values.intake.trim(),
-      notes: values.notes,
       selected_education_ids: selectedEduRecordIds,
       attachment_items: attachmentItems,
     }
@@ -1200,20 +1202,6 @@ export default function ApplicationFormPage() {
               </select>
             </label>
 
-            <label className="form-field" htmlFor="app-type">
-              <span>Application Type</span>
-              <select
-                id="app-type"
-                disabled={isLockedAfterSubmit}
-                value={values.application_type}
-                onChange={(e) => setValues((c) => ({ ...c, application_type: e.target.value }))}
-              >
-                <option value="New Admission">New Admission</option>
-                <option value="Course Transfer">Course Transfer</option>
-                <option value="Re-Application">Re-Application</option>
-              </select>
-            </label>
-
             <label className="form-field" htmlFor="app-university">
               <span>
                 University <b>*</b>
@@ -1278,16 +1266,6 @@ export default function ApplicationFormPage() {
                 required
                 value={values.intake}
                 onChange={(e) => setValues((c) => ({ ...c, intake: e.target.value }))}
-              />
-            </label>
-
-            <label className="form-field" htmlFor="app-notes">
-              <span>Application Notes</span>
-              <input
-                id="app-notes"
-                placeholder="Optional note or special instruction"
-                value={values.notes}
-                onChange={(e) => setValues((c) => ({ ...c, notes: e.target.value }))}
               />
             </label>
           </div>
@@ -2422,6 +2400,12 @@ export default function ApplicationFormPage() {
               </strong>
             </div>
           </div>
+
+          {error && (
+            <div className="inline-error" role="alert" style={{ marginBottom: 0 }}>
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="form-actions">
             <Link className="secondary-button" to={isEdit ? `/applications/${id}` : '/applications'}>

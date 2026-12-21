@@ -22,6 +22,7 @@ import {
 import { Link } from 'react-router-dom'
 
 import { countryOptions } from '../constants/countries'
+import { useSyncedError } from '../utils/alertBus'
 
 const INSTITUTION_TYPES = [
   'Public University',
@@ -242,6 +243,8 @@ export default function UniversityProfileSection({
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+
+  useSyncedError(formError, { title: 'University profile error' })
   const [saving, setSaving] = useState(false)
 
   // Pending file uploads & removal flags

@@ -9,6 +9,7 @@ UNIVERSITY_VISIBLE_APPLICATION_STATUSES = {
     "submitted",
     "under_review",
     "more_info",
+    "waitlisted",
     "accepted",
     "rejected",
 }

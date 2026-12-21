@@ -34,6 +34,7 @@ import {
   respondToAgencyLink,
   updateAgencyLinkConsent,
 } from '../services/studentService'
+import { useSyncedError } from '../utils/alertBus'
 
 function StatCard({ icon: Icon, label, value, note, to }) {
   const content = (
@@ -80,6 +81,8 @@ export default function DashboardPage() {
   const [connectingCode, setConnectingCode] = useState(false)
   const [connectMessage, setConnectMessage] = useState('')
   const [connectError, setConnectError] = useState('')
+
+  useSyncedError(connectError, { title: 'Agency connection error' })
   const [copiedKey, setCopiedKey] = useState('')
   const [loading, setLoading] = useState(role === 'AGENT' || role === 'STUDENT')
   const [error, setError] = useState('')
@@ -683,9 +686,6 @@ export default function DashboardPage() {
   const moreInfoApps = applications.filter((app) => app.application_status === 'more_info')
   const approvedLinks = agencyLinks.filter((link) => link.status === 'APPROVED')
   const pendingLinks = agencyLinks.filter((link) => link.status === 'PENDING')
-  const signupInviteUrl = user?.agency_invite_code
-    ? `${window.location.origin}/signup?code=${encodeURIComponent(user.agency_invite_code)}`
-    : ''
 
   return (
     <div className="page-stack">
@@ -707,16 +707,6 @@ export default function DashboardPage() {
             >
               <Copy size={15} /> Code: <strong>{user.agency_invite_code}</strong>{' '}
               ({copiedKey === 'code' ? 'Copied!' : 'Copy'})
-            </button>
-          )}
-          {signupInviteUrl && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => handleCopyText(signupInviteUrl, 'link')}
-              title="Copy student registration invite link"
-            >
-              <Copy size={15} /> {copiedKey === 'link' ? 'Invite Link Copied!' : 'Copy Signup Link'}
             </button>
           )}
           <Link className="secondary-button" to="/courses">

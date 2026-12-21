@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Circle,
-  Clock3,
   Download,
   Edit3,
   Eye,
@@ -42,12 +41,14 @@ import {
   getDocuments,
   uploadDocumentWithDetails,
 } from '../services/documentService'
+import { useSyncedError } from '../utils/alertBus'
 
 const STATUS_LABELS = {
   ready: 'Ready for submission',
   submitted: 'Submitted',
   under_review: 'Under review',
   more_info: 'More information required',
+  waitlisted: 'Waitlisted',
   accepted: 'Accepted',
   rejected: 'Rejected',
 }
@@ -60,7 +61,8 @@ function getAllowedNextStatuses(role, currentStatus) {
   }
   if (role === 'UNIVERSITY') {
     if (currentStatus === 'submitted') return ['under_review']
-    if (currentStatus === 'under_review') return ['more_info', 'accepted', 'rejected']
+    if (currentStatus === 'under_review') return ['more_info', 'waitlisted', 'accepted', 'rejected']
+    if (currentStatus === 'waitlisted') return ['more_info', 'accepted', 'rejected']
     return []
   }
   return []
@@ -95,6 +97,8 @@ export default function ApplicationDetailPage() {
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  useSyncedError(error, { title: 'Application action error' })
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -312,7 +316,7 @@ export default function ApplicationDetailPage() {
 
   const stepOrder = ['draft', 'ready', 'submitted', 'under_review', 'decision']
   const currentStepKey =
-    application.application_status === 'more_info'
+    application.application_status === 'more_info' || application.application_status === 'waitlisted'
       ? 'under_review'
       : isDecided
         ? 'decision'
@@ -324,7 +328,12 @@ export default function ApplicationDetailPage() {
     { key: 'submitted', label: 'Submitted' },
     {
       key: 'under_review',
-      label: application.application_status === 'more_info' ? 'More Info Needed' : 'Under Review',
+      label:
+        application.application_status === 'more_info'
+          ? 'More Info Needed'
+          : application.application_status === 'waitlisted'
+            ? 'Waitlisted'
+            : 'Under Review',
       isAlert: application.application_status === 'more_info',
     },
     {
@@ -565,7 +574,7 @@ export default function ApplicationDetailPage() {
         </section>
       )}
 
-      <section className="detail-grid">
+      <section className="detail-grid" style={canUpdateStatus ? undefined : { gridTemplateColumns: '1fr' }}>
         <div style={{ display: 'grid', gap: '16px', alignContent: 'start' }}>
           <article className="panel detail-main">
             <div className="panel-heading"><h2>Application details</h2><FileText size={19} /></div>
@@ -621,8 +630,8 @@ export default function ApplicationDetailPage() {
           )}
         </div>
 
-        <div style={{ display: 'grid', gap: '16px', alignContent: 'start' }}>
-          {canUpdateStatus && (
+        {canUpdateStatus && (
+          <div style={{ display: 'grid', gap: '16px', alignContent: 'start' }}>
             <form className="panel status-update-form" onSubmit={updateStatus}>
               <div>
                 <h2>{role === 'UNIVERSITY' ? 'University Decision' : 'Update status'}</h2>
@@ -654,7 +663,7 @@ export default function ApplicationDetailPage() {
                     placeholder={
                       needsRemarks
                         ? 'Required explanation (minimum 5 characters) for this decision'
-                        : 'Optional note for status history'
+                        : 'Optional note'
                     }
                     required={needsRemarks}
                     value={remarks}
@@ -665,34 +674,8 @@ export default function ApplicationDetailPage() {
                 </button>
               </div>
             </form>
-          )}
-
-          <article className="panel">
-            <div className="panel-heading"><h2>Status history</h2><Clock3 size={19} /></div>
-            {history.length ? (
-              <ol className="history-list">
-                {history.map((item) => (
-                  <li key={item.id}>
-                    <span className="history-dot" />
-                    <div>
-                      <strong>{item.new_status.replaceAll('_', ' ')}</strong>
-                      <p>{item.remarks || 'Status updated'}</p>
-                      <time>
-                        {new Date(item.changed_at).toLocaleString()}
-                        {item.changed_by_name || item.changed_by_email
-                          ? ` · ${item.changed_by_name || item.changed_by_email}${item.changed_by_role ? ` (${item.changed_by_role})` : ''}`
-                          : ''}
-                        {item.changed_by_agency_name ? ` · Agency: ${item.changed_by_agency_name}` : ''}
-                      </time>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="section-empty">No status changes have been recorded.</p>
-            )}
-          </article>
-        </div>
+          </div>
+        )}
       </section>
 
       <section className="panel detail-main">

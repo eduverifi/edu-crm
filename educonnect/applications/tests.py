@@ -384,7 +384,7 @@ class ApplicationAPITests(TestCase):
 
         # Agency cannot set university decisions
         self.client.force_authenticate(self.agent)
-        for bad_status in ("under_review", "more_info", "accepted", "rejected"):
+        for bad_status in ("under_review", "more_info", "waitlisted", "accepted", "rejected"):
             self.assertEqual(
                 self.client.patch(
                     f"/api/applications/{app_id}/status/",
@@ -445,6 +445,16 @@ class ApplicationAPITests(TestCase):
             ).status_code,
             200,
         )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/applications/{self.own_application.id}/status/",
+                {"new_status": "waitlisted", "remarks": "Placed on waitlist pending seat review"},
+                format="json",
+            ).status_code,
+            200,
+        )
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.seat_available, 25)
         self.assertEqual(
             self.client.patch(
                 f"/api/applications/{self.own_application.id}/status/",

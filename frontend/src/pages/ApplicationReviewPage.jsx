@@ -21,6 +21,7 @@ import {
 } from '../services/applicationService'
 import { getDocumentDownloadUrl } from '../services/documentService'
 import { getAgencyLinks } from '../services/studentService'
+import { useSyncedError } from '../utils/alertBus'
 
 export default function ApplicationReviewPage() {
   const { id } = useParams()
@@ -35,6 +36,8 @@ export default function ApplicationReviewPage() {
   const [submitting, setSubmitting] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  useSyncedError(error, { title: 'Submission review error' })
 
   const load = useCallback(async () => {
     setLoading(true)

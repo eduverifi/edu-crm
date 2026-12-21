@@ -17,6 +17,7 @@ class Application(models.Model):
         ("ready", "Ready for Submission"),
         ("submitted", "Submitted"),
         ("under_review", "Under Review"),
+        ("waitlisted", "Waitlisted"),
         ("accepted", "Accepted"),
         ("rejected", "Rejected"),
         ("more_info", "More Information Required"),

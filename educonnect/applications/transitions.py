@@ -24,14 +24,18 @@ ALLOWED_TRANSITIONS = {
     ("more_info", "submitted"): {"STUDENT", "AGENT"},
     ("submitted", "under_review"): {"UNIVERSITY"},
     ("under_review", "more_info"): {"UNIVERSITY"},
+    ("under_review", "waitlisted"): {"UNIVERSITY"},
     ("under_review", "accepted"): {"UNIVERSITY"},
     ("under_review", "rejected"): {"UNIVERSITY"},
+    ("waitlisted", "more_info"): {"UNIVERSITY"},
+    ("waitlisted", "accepted"): {"UNIVERSITY"},
+    ("waitlisted", "rejected"): {"UNIVERSITY"},
 }
 
 ROLE_TARGET_STATUSES = {
     "STUDENT": {"submitted"},
     "AGENT": {"ready", "submitted"},
-    "UNIVERSITY": {"under_review", "more_info", "accepted", "rejected"},
+    "UNIVERSITY": {"under_review", "more_info", "waitlisted", "accepted", "rejected"},
     "ADMIN": set(),
 }
 

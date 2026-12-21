@@ -66,7 +66,7 @@ def compute_university_duplicate_signals(university_id):
     if not university_id:
         return {}
 
-    visible_statuses = {"submitted", "under_review", "more_info", "accepted", "rejected"}
+    visible_statuses = {"submitted", "under_review", "more_info", "waitlisted", "accepted", "rejected"}
     apps = list(
         Application.objects.filter(
             university_id=university_id,

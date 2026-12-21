@@ -691,3 +691,16 @@
     margin-bottom: 5px;
   }
 }
+
+.global-alert-dock.is-admin {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 14px 35px 0;
+}
+
+@media (max-width: 760px) {
+  .global-alert-dock.is-admin {
+    padding: 12px 18px 0;
+  }
+}

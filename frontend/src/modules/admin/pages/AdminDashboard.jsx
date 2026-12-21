@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Ban, Briefcase, Building2, Eye, EyeOff, GraduationCap, Menu, Plus } from 'lucide-react'
 
+import GlobalAlertBar from '../../../components/GlobalAlertBar'
 import { useAuth } from '../../../context/useAuth'
+import { useSyncedError } from '../../../utils/alertBus'
 import { countryOptions } from '../../../constants/countries'
 import {
   createAdminAgency,
@@ -69,6 +71,10 @@ export default function AdminDashboard({ section = 'overview' }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [showUniPw, setShowUniPw] = useState(false)
   const [showAgentPw, setShowAgentPw] = useState(false)
+
+  useSyncedError(error || uniFormError || agentFormError, {
+    title: 'Admin action error',
+  })
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -402,6 +408,8 @@ export default function AdminDashboard({ section = 'overview' }) {
             </div>
           </div>
         </header>
+
+        <GlobalAlertBar variant="admin" />
 
         <div className="admin-content">
           {error && (

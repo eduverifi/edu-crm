@@ -11,6 +11,7 @@ import {
   getStudent,
   updateStudent,
 } from '../services/studentService'
+import { useSyncedError } from '../utils/alertBus'
 
 const citizenshipStatusOptions = [
   ['', 'Choose citizenship status'],
@@ -240,6 +241,8 @@ export default function StudentFormPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
+
+  useSyncedError(error, { title: 'Profile validation error' })
 
   const load = useCallback(async () => {
     if (!editing) return

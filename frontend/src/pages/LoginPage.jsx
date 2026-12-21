@@ -1,4 +1,4 @@
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
    
 
   useEffect(() => {
@@ -105,15 +106,25 @@ export default function LoginPage() {
           </label>
           <label className="form-field" htmlFor="login-password">
             <span>Password <b>*</b></span>
-            <input
-              autoComplete="current-password"
-              id="login-password"
-              name="password"
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
+            <div className="password-input-wrap">
+              <input
+                autoComplete="current-password"
+                id="login-password"
+                name="password"
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
             {fieldErrors.password?.[0] && (
               <small className="auth-field-error">{fieldErrors.password[0]}</small>
             )}
@@ -125,6 +136,9 @@ export default function LoginPage() {
 
         <p className="auth-switch">
           New to EduConnect? <Link to="/signup">Create a student account</Link> · <Link to="/">Home</Link>
+        </p>
+        <p className="login-footnote">
+          Students, Agency counselors, Universities, and Admins all sign in here with their assigned email.
         </p>
       </section>
     </main>

@@ -3,11 +3,18 @@ from rest_framework import serializers
 from educonnect.agencies.models import get_user_agency
 from educonnect.courses.models import Course
 from educonnect.departments.models import Department
-from educonnect.students.models import Student, StudentAgencyLink
+from educonnect.documents.models import Document
+from educonnect.students.models import EducationRecord, Student, StudentAgencyLink
 from educonnect.universities.models import University
 
 from .duplicates import find_cross_profile_duplicate
-from .models import Application, ApplicationStatusHistory
+from .models import (
+    Application,
+    ApplicationDocument,
+    ApplicationEducationRecord,
+    ApplicationStatusHistory,
+)
+from .requirements import evaluate_application_document_requirements
 
 
 class ApplicationStatusHistorySerializer(serializers.ModelSerializer):
@@ -57,6 +64,11 @@ class ApplicationSerializer(serializers.ModelSerializer):
     student_email = serializers.SerializerMethodField()
     university_name = serializers.CharField(source="university.name", read_only=True, default="")
     course_name = serializers.CharField(source="course.course_name", read_only=True, default="")
+    course_qualification_level = serializers.CharField(
+        source="course.qualification_level",
+        read_only=True,
+        default="",
+    )
     department_name = serializers.CharField(
         source="course.department.name",
         read_only=True,
@@ -70,6 +82,19 @@ class ApplicationSerializer(serializers.ModelSerializer):
     possible_duplicate = serializers.SerializerMethodField()
     duplicate_signals = serializers.SerializerMethodField()
     student_has_linked_agency = serializers.SerializerMethodField()
+    document_requirements = serializers.SerializerMethodField()
+    selected_education_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        write_only=True,
+    )
+    selected_education_records = serializers.SerializerMethodField()
+    attachment_items = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        write_only=True,
+    )
+    attachments = serializers.SerializerMethodField()
 
     class Meta:
         model = Application
@@ -86,6 +111,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "university_name",
             "course",
             "course_name",
+            "course_qualification_level",
             "department_name",
             "created_by",
             "created_by_name",
@@ -102,6 +128,11 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "possible_duplicate",
             "duplicate_signals",
             "student_has_linked_agency",
+            "document_requirements",
+            "selected_education_ids",
+            "selected_education_records",
+            "attachment_items",
+            "attachments",
             "application_number",
             "intake",
             "application_status",
@@ -129,6 +160,9 @@ class ApplicationSerializer(serializers.ModelSerializer):
             "possible_duplicate",
             "duplicate_signals",
             "student_has_linked_agency",
+            "document_requirements",
+            "selected_education_records",
+            "attachments",
             "application_number",
             "submission_date",
             "created_at",
@@ -176,6 +210,61 @@ class ApplicationSerializer(serializers.ModelSerializer):
         if not obj.student:
             return False
         return obj.student.agency_links.filter(status=StudentAgencyLink.Status.APPROVED).exists()
+
+    def get_document_requirements(self, obj):
+        return evaluate_application_document_requirements(obj)
+
+    def get_selected_education_records(self, obj):
+        return list(obj.selected_educations.values_list("education_record_id", flat=True))
+
+    def get_attachments(self, obj):
+        seen_doc_ids = set()
+        results = []
+        for att in obj.application_documents.select_related(
+            "document",
+            "document__education_record",
+            "education_record",
+        ).all():
+            seen_doc_ids.add(att.document_id)
+            doc = att.document
+            edu_rec = att.education_record or doc.education_record
+            results.append(
+                {
+                    "id": att.id,
+                    "application": att.application_id,
+                    "document": att.document_id,
+                    "document_name": doc.document_name,
+                    "original_filename": doc.original_filename,
+                    "category": att.category or doc.document_category,
+                    "requirement_key": att.requirement_key,
+                    "education_record": edu_rec.id if edu_rec else None,
+                    "education_level": edu_rec.education_level if edu_rec else "",
+                    "verification_status": att.verification_status or doc.verification_status,
+                    "review_comments": att.review_comments or doc.review_comments,
+                    "uploaded_at": doc.uploaded_at,
+                },
+            )
+        for doc in obj.documents.select_related("education_record").all():
+            if doc.id in seen_doc_ids:
+                continue
+            edu_rec = doc.education_record
+            results.append(
+                {
+                    "id": None,
+                    "application": obj.id,
+                    "document": doc.id,
+                    "document_name": doc.document_name,
+                    "original_filename": doc.original_filename,
+                    "category": doc.document_category,
+                    "requirement_key": "",
+                    "education_record": edu_rec.id if edu_rec else None,
+                    "education_level": edu_rec.education_level if edu_rec else "",
+                    "verification_status": doc.verification_status,
+                    "review_comments": doc.review_comments,
+                    "uploaded_at": doc.uploaded_at,
+                },
+            )
+        return results
 
     def _resolve_actor_student(self, user, provided_student):
         if user.role == "STUDENT":
@@ -337,4 +426,98 @@ class ApplicationSerializer(serializers.ModelSerializer):
                 },
             )
 
+        selected_education_ids = attrs.get("selected_education_ids")
+        if selected_education_ids is not None and student is not None:
+            requested_ids = {int(item) for item in selected_education_ids}
+            valid_count = EducationRecord.objects.filter(
+                student=student,
+                id__in=requested_ids,
+            ).count()
+            if valid_count != len(requested_ids):
+                raise serializers.ValidationError(
+                    {
+                        "selected_education_ids": (
+                            "One or more selected education records do not exist or do not belong to this student."
+                        ),
+                    },
+                )
+
         return attrs
+
+    def _sync_application_links(self, application, selected_education_ids, attachment_items):
+        if selected_education_ids is not None:
+            valid_edu_ids = set(
+                EducationRecord.objects.filter(
+                    student=application.student,
+                    id__in=selected_education_ids,
+                ).values_list("id", flat=True),
+            )
+            ApplicationEducationRecord.objects.filter(application=application).exclude(
+                education_record_id__in=valid_edu_ids,
+            ).delete()
+            for edu_id in valid_edu_ids:
+                ApplicationEducationRecord.objects.get_or_create(
+                    application=application,
+                    education_record_id=edu_id,
+                )
+
+        if attachment_items is not None:
+            kept_doc_ids = set()
+            for item in attachment_items:
+                doc_id = item.get("document_id") or item.get("document")
+                if not doc_id:
+                    continue
+                doc = Document.objects.filter(
+                    id=doc_id,
+                    student=application.student,
+                ).exclude(verification_status=Document.VerificationStatus.REJECTED).first()
+                if not doc:
+                    continue
+                kept_doc_ids.add(doc.id)
+                edu_rec = None
+                edu_rec_id = item.get("education_record_id") or item.get("education_record")
+                if edu_rec_id:
+                    edu_rec = EducationRecord.objects.filter(
+                        id=edu_rec_id,
+                        student=application.student,
+                    ).first()
+                req_key = str(item.get("requirement_key") or "").strip()[:50]
+                att, created = ApplicationDocument.objects.get_or_create(
+                    application=application,
+                    document=doc,
+                    defaults={
+                        "education_record": edu_rec or doc.education_record,
+                        "category": doc.document_category or "",
+                        "requirement_key": req_key,
+                        "verification_status": doc.verification_status,
+                        "verified_by": doc.verified_by,
+                        "verified_by_agency": doc.verified_by_agency,
+                        "verified_at": doc.verification_date,
+                        "review_comments": doc.review_comments or "",
+                    },
+                )
+                if not created and req_key:
+                    att.requirement_key = req_key
+                    if edu_rec:
+                        att.education_record = edu_rec
+                    att.save(update_fields=["requirement_key", "education_record", "updated_at"])
+            ApplicationDocument.objects.filter(application=application).exclude(
+                document_id__in=kept_doc_ids,
+            ).delete()
+            Document.objects.filter(application=application).exclude(id__in=kept_doc_ids).update(
+                application=None,
+            )
+
+    def create(self, validated_data):
+        selected_education_ids = validated_data.pop("selected_education_ids", None)
+        attachment_items = validated_data.pop("attachment_items", None)
+        application = super().create(validated_data)
+        self._sync_application_links(application, selected_education_ids, attachment_items)
+        return application
+
+    def update(self, instance, validated_data):
+        selected_education_ids = validated_data.pop("selected_education_ids", None)
+        attachment_items = validated_data.pop("attachment_items", None)
+        application = super().update(instance, validated_data)
+        self._sync_application_links(application, selected_education_ids, attachment_items)
+        return application

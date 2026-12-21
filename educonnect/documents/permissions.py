@@ -6,7 +6,7 @@ from educonnect.agencies.models import get_user_agency
 class IsDocumentAuthorized(BasePermission):
     """
     - STUDENT: read/download and upload/replace/delete own documents.
-    - AGENT (active Agency member): read/download and upload/replace/delete for APPROVED linked students.
+    - AGENT (active Agency member): read/download only for APPROVED linked students.
     - UNIVERSITY: read/download documents attached to visible applications only.
     - ADMIN: no access to document records.
     """
@@ -20,7 +20,7 @@ class IsDocumentAuthorized(BasePermission):
             return True
 
         if user.role == "AGENT":
-            return bool(get_user_agency(user))
+            return bool(get_user_agency(user)) and request.method in SAFE_METHODS
 
         if user.role == "UNIVERSITY":
             return request.method in SAFE_METHODS

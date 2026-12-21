@@ -12,6 +12,7 @@ from educonnect.universities.models import University
 
 from .duplicates import find_cross_profile_duplicate
 from .models import Application, ApplicationStatusHistory
+from .requirements import evaluate_application_document_requirements
 
 EDITABLE_APPLICATION_STATUSES = {"draft", "ready", "more_info"}
 FINAL_APPLICATION_STATUSES = {"accepted", "rejected"}
@@ -156,27 +157,41 @@ def transition_application_status(application, new_status, user, remarks=""):
                     "An application already exists for this applicant identity or email, course, and intake.",
                 )
 
-            attached_docs = locked_app.documents.all()
-            if not attached_docs.exists():
-                raise ApplicationTransitionError(
-                    "Attach at least one document before submitting.",
-                )
-            if attached_docs.filter(verification_status=Document.VerificationStatus.REJECTED).exists():
-                raise ApplicationTransitionError(
-                    "Remove or replace REJECTED attached documents before submitting.",
-                )
-
             has_linked_agency = bool(
                 locked_app.student
                 and locked_app.student.agency_links.filter(
                     status=StudentAgencyLink.Status.APPROVED,
                 ).exists(),
             )
-            if (has_linked_agency or user.role == "AGENT") and attached_docs.exclude(
-                verification_status=Document.VerificationStatus.VERIFIED,
-            ).exists():
+            require_verification = has_linked_agency or user.role == "AGENT"
+            requirements = evaluate_application_document_requirements(
+                locked_app,
+                require_verification=require_verification,
+            )
+
+            if not requirements["has_any_attached"]:
                 raise ApplicationTransitionError(
-                    "All attached documents must be VERIFIED by a linked agency before submitting.",
+                    "Attach at least one document before submitting.",
+                )
+            if not requirements["no_rejected_attached"]:
+                raise ApplicationTransitionError(
+                    "Remove or replace REJECTED attached documents before submitting.",
+                )
+
+            if not requirements["identity"]["attached"]:
+                raise ApplicationTransitionError(
+                    "Attach at least one Identity Document to this application before submitting.",
+                )
+            if not requirements["education"]["attached"]:
+                course_label = requirements["course_qualification_level"] or "selected"
+                req_label = requirements["education"]["required_label"]
+                raise ApplicationTransitionError(
+                    f"Attach a {req_label} Education document for this {course_label} course before submitting.",
+                )
+
+            if require_verification and not requirements["all_attached_verified"]:
+                raise ApplicationTransitionError(
+                    "All attached documents (including Identity and Education) must be VERIFIED by a linked agency before submitting.",
                 )
 
             # Per-application submission consent check for Agency submissions

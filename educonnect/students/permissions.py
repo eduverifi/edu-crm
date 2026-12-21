@@ -55,7 +55,7 @@ class IsAgent(BasePermission):
 class IsStudentOrLinkedAgencyProfile(BasePermission):
     """
     - STUDENT: read and update own profile (no create/delete).
-    - AGENT (active Agency member): create new student (auto-links to Agency) or read/update APPROVED linked students.
+    - AGENT (active Agency member): read APPROVED linked students only (cannot edit student details).
     - UNIVERSITY: read profiles of students with submitted+ applications to them.
     - ADMIN: no access to individual student profiles.
     """
@@ -69,12 +69,7 @@ class IsStudentOrLinkedAgencyProfile(BasePermission):
             return request.method in (*SAFE_METHODS, "PUT", "PATCH")
 
         if user.role == "AGENT":
-            return bool(get_user_agency(user)) and request.method in (
-                *SAFE_METHODS,
-                "POST",
-                "PUT",
-                "PATCH",
-            )
+            return bool(get_user_agency(user)) and request.method in SAFE_METHODS
 
         if user.role == "UNIVERSITY":
             return request.method in SAFE_METHODS
@@ -87,11 +82,7 @@ class IsStudentOrLinkedAgencyProfile(BasePermission):
             return obj.user_id == user.id and request.method in (*SAFE_METHODS, "PUT", "PATCH")
 
         if user.role == "AGENT":
-            return is_approved_linked_agency(user, obj) and request.method in (
-                *SAFE_METHODS,
-                "PUT",
-                "PATCH",
-            )
+            return is_approved_linked_agency(user, obj) and request.method in SAFE_METHODS
 
         if user.role == "UNIVERSITY" and request.method in SAFE_METHODS:
             return university_can_view_student(user, obj)
@@ -102,7 +93,7 @@ class IsStudentOrLinkedAgencyProfile(BasePermission):
 class IsStudentOrLinkedAgencyRecord(BasePermission):
     """
     - STUDENT: manage own identity, English test, education, and work records.
-    - AGENT (active Agency member): manage records of APPROVED linked students only.
+    - AGENT (active Agency member): read-only access to APPROVED linked students' records.
     - UNIVERSITY: read records of students with submitted+ applications to them.
     - ADMIN: no access to individual student records.
     """
@@ -116,7 +107,7 @@ class IsStudentOrLinkedAgencyRecord(BasePermission):
             return True
 
         if user.role == "AGENT":
-            return bool(get_user_agency(user))
+            return bool(get_user_agency(user)) and request.method in SAFE_METHODS
 
         if user.role == "UNIVERSITY":
             return request.method in SAFE_METHODS
@@ -131,7 +122,7 @@ class IsStudentOrLinkedAgencyRecord(BasePermission):
             return student.user_id == user.id
 
         if user.role == "AGENT":
-            return is_approved_linked_agency(user, student)
+            return is_approved_linked_agency(user, student) and request.method in SAFE_METHODS
 
         if user.role == "UNIVERSITY" and request.method in SAFE_METHODS:
             return university_can_view_student(user, student)

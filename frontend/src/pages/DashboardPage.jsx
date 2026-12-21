@@ -1,25 +1,60 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, ArrowUpRight, Building2, Check, CheckCircle2, Circle, FileCheck2, Mail, MapPin, ShieldAlert, Users, X } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  Circle,
+  Compass,
+  Copy,
+  FileCheck2,
+  FileText,
+  Mail,
+  MapPin,
+  Plus,
+  ShieldAlert,
+  Users,
+  X,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
 import { useAuth } from '../context/useAuth'
 import { getApplications } from '../services/applicationService'
 import { getDocuments } from '../services/documentService'
-import { connectAgencyByCode, getAgencyLinks, getMyProfile, getStudents, respondToAgencyLink } from '../services/studentService'
+import {
+  connectAgencyByCode,
+  getAgencyLinks,
+  getAvailableAgencies,
+  getMyProfile,
+  getStudents,
+  linkAgency,
+  respondToAgencyLink,
+  updateAgencyLinkConsent,
+} from '../services/studentService'
 
-function StatCard({ icon: Icon, label, value, note }) {
-  return (
-    <article className="stat-card">
+function StatCard({ icon: Icon, label, value, note, to }) {
+  const content = (
+    <>
       <div className="stat-icon"><Icon size={20} /></div>
       <div className="stat-card-copy">
         <span>{label}</span>
         <strong>{value}</strong>
         <small>{note}</small>
       </div>
-    </article>
+      {to && <ArrowUpRight size={16} className="stat-arrow" />}
+    </>
   )
+  if (to) {
+    return (
+      <Link className="stat-card stat-card-link" to={to}>
+        {content}
+      </Link>
+    )
+  }
+  return <article className="stat-card">{content}</article>
 }
 
 function getFullName(student) {
@@ -32,21 +67,26 @@ export default function DashboardPage() {
   const { role, profile, user } = useAuth()
   const [students, setStudents] = useState([])
   const [agencyLinks, setAgencyLinks] = useState([])
+  const [availableAgencies, setAvailableAgencies] = useState([])
   const [documents, setDocuments] = useState([])
   const [studentProfile, setStudentProfile] = useState(profile)
   const [applications, setApplications] = useState([])
   const [respondingLinkId, setRespondingLinkId] = useState(null)
+  const [togglingConsentId, setTogglingConsentId] = useState(null)
+  const [confirmRevokeId, setConfirmRevokeId] = useState(null)
+  const [connectingAgencyId, setConnectingAgencyId] = useState(null)
+  const [showDirectory, setShowDirectory] = useState(false)
   const [inviteCodeInput, setInviteCodeInput] = useState('')
   const [connectingCode, setConnectingCode] = useState(false)
   const [connectMessage, setConnectMessage] = useState('')
   const [connectError, setConnectError] = useState('')
-  const [copiedCode, setCopiedCode] = useState(false)
+  const [copiedKey, setCopiedKey] = useState('')
   const [loading, setLoading] = useState(role === 'AGENT' || role === 'STUDENT')
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ silent = false } = {}) => {
     if (role !== 'AGENT' && role !== 'STUDENT') return
-    setLoading(true)
+    if (!silent) setLoading(true)
     setError('')
     try {
       if (role === 'AGENT') {
@@ -61,20 +101,24 @@ export default function DashboardPage() {
         setDocuments(docList)
         setApplications(appList)
       } else {
-        const [profileData, appList] = await Promise.all([
+        const [profileData, appList, docList, agencyList] = await Promise.all([
           getMyProfile().catch((profileError) => {
             if (profileError.status === 404) return null
             throw profileError
           }),
           getApplications(),
+          getDocuments().catch(() => []),
+          getAvailableAgencies().catch(() => []),
         ])
         setStudentProfile(profileData)
         setApplications(appList)
+        setDocuments(docList)
+        setAvailableAgencies(agencyList)
       }
     } catch (requestError) {
       setError(requestError.message)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [role])
 
@@ -84,14 +128,58 @@ export default function DashboardPage() {
 
   async function handleRespondPendingLink(linkId, action) {
     setRespondingLinkId(linkId)
-    setError('')
+    setConnectError('')
+    setConnectMessage('')
     try {
       await respondToAgencyLink(linkId, action, false)
-      await load()
+      setConfirmRevokeId(null)
+      setConnectMessage(
+        action === 'approve'
+          ? 'Agency access approved.'
+          : action === 'revoke'
+            ? 'Agency access revoked.'
+            : 'Agency request declined.',
+      )
+      await load({ silent: true })
     } catch (requestError) {
-      setError(requestError.message)
+      setConnectError(requestError.message)
     } finally {
       setRespondingLinkId(null)
+    }
+  }
+
+  async function handleToggleConsent(link) {
+    setTogglingConsentId(link.id)
+    setConnectError('')
+    setConnectMessage('')
+    try {
+      await updateAgencyLinkConsent(link.id, !link.allow_submit_on_behalf)
+      setConnectMessage(
+        !link.allow_submit_on_behalf
+          ? `${link.agency_name || 'Agency'} can now submit applications on your behalf.`
+          : 'Your confirmation is now required before applications are submitted.',
+      )
+      await load({ silent: true })
+    } catch (requestError) {
+      setConnectError(requestError.message)
+    } finally {
+      setTogglingConsentId(null)
+    }
+  }
+
+  async function handleConnectDirectoryAgency(agency) {
+    setConnectingAgencyId(agency.id)
+    setConnectError('')
+    setConnectMessage('')
+    try {
+      await linkAgency(agency.id, false)
+      setShowDirectory(false)
+      setConnectMessage(`Connected to ${agency.name}.`)
+      await load({ silent: true })
+    } catch (requestError) {
+      setConnectError(requestError.message)
+    } finally {
+      setConnectingAgencyId(null)
     }
   }
 
@@ -105,7 +193,7 @@ export default function DashboardPage() {
       const result = await connectAgencyByCode(inviteCodeInput.trim())
       setInviteCodeInput('')
       setConnectMessage(result?.detail || 'Connected to agency.')
-      await load()
+      await load({ silent: true })
     } catch (requestError) {
       setConnectError(requestError.message)
     } finally {
@@ -113,19 +201,19 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleCopyAgencyCode(code) {
-    if (!code) return
+  async function handleCopyText(text, key) {
+    if (!text) return
     try {
-      await navigator.clipboard.writeText(code)
-      setCopiedCode(true)
-      setTimeout(() => setCopiedCode(false), 2000)
+      await navigator.clipboard.writeText(text)
+      setCopiedKey(key)
+      setTimeout(() => setCopiedKey(''), 2000)
     } catch {
-      setCopiedCode(false)
+      setCopiedKey('')
     }
   }
 
   if (loading) return <LoadingState label="Loading your dashboard…" />
-  if (error) return <ErrorState message={error} onRetry={load} />
+  if (error) return <ErrorState message={error} onRetry={() => load()} />
 
   if (role !== 'AGENT') {
     const studentName = studentProfile ? getFullName(studentProfile) : user?.name || 'Student'
@@ -153,7 +241,7 @@ export default function DashboardPage() {
         step: 'Step 3',
         key: 'education',
         label: '3. Education Details',
-        description: 'Upload your education certificates, transcripts, and records.',
+        description: 'Add your academic qualifications and upload certificates or transcripts.',
         done: Boolean(checklist.education || checklist.education_document),
         to: '/documents?category=EDUCATION',
         actionLabel: (checklist.education || checklist.education_document) ? 'View Education Docs' : 'Upload Education',
@@ -164,6 +252,12 @@ export default function DashboardPage() {
     const allLinks = studentProfile?.linked_agencies || []
     const approvedAgencies = allLinks.filter((link) => link.status === 'APPROVED')
     const pendingRequests = allLinks.filter((link) => link.status === 'PENDING')
+    const approvedAgencyIds = new Set(approvedAgencies.map((l) => String(l.agency)))
+    const unlinkedAgencies = availableAgencies.filter((a) => !approvedAgencyIds.has(String(a.id)))
+
+    const awaitingConfirmationApps = applications.filter((app) => app.awaiting_student_confirmation)
+    const verifiedDocsCount = documents.filter((d) => d.verification_status === 'VERIFIED').length
+    const rejectedDocsCount = documents.filter((d) => d.verification_status === 'REJECTED').length
 
     return (
       <div className="page-stack">
@@ -172,15 +266,13 @@ export default function DashboardPage() {
             <p className="eyebrow">STUDENT PORTAL</p>
             <h1>Welcome, {studentName}</h1>
             <p className="muted-copy">
-              Complete your profile, upload documents, manage agency consent, and apply to open courses.
+              Complete your profile, manage your document vault, control agency consent, and track university admissions.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-            {studentProfile && (
-              <Link className="secondary-button" to="/profile">
-                My profile <ArrowUpRight size={16} />
-              </Link>
-            )}
+            <Link className="secondary-button" to="/courses">
+              <Compass size={16} /> Explore courses
+            </Link>
             <Link className="secondary-button" to="/documents">
               My documents
             </Link>
@@ -190,9 +282,79 @@ export default function DashboardPage() {
           </div>
         </section>
 
+        <section className="stat-grid" aria-label="Student overview">
+          <StatCard
+            icon={CheckCircle2}
+            label="Profile Readiness"
+            value={`${doneCount}/${workflowSteps.length}`}
+            note={allWorkflowComplete ? 'Ready for filing' : 'Complete remaining steps'}
+            to="/profile"
+          />
+          <StatCard
+            icon={FileCheck2}
+            label="Document Vault"
+            value={documents.length}
+            note={`${verifiedDocsCount} verified${rejectedDocsCount ? ` · ${rejectedDocsCount} rejected` : ''}`}
+            to="/documents"
+          />
+          <StatCard
+            icon={FileText}
+            label="Applications"
+            value={applications.length}
+            note={
+              awaitingConfirmationApps.length
+                ? `${awaitingConfirmationApps.length} awaiting your confirmation`
+                : 'Prepared with your agency'
+            }
+            to="/applications"
+          />
+          <StatCard
+            icon={Building2}
+            label="Connected Agencies"
+            value={approvedAgencies.length}
+            note={`${pendingRequests.length} pending request(s)`}
+          />
+        </section>
+
+        {awaitingConfirmationApps.length > 0 && (
+          <div className="feedback-card" role="status" style={{ borderColor: '#fbbf24', background: '#fffbeb' }}>
+            <AlertCircle size={20} color="#b45309" />
+            <div style={{ flex: 1 }}>
+              <strong>{awaitingConfirmationApps.length} application(s) awaiting your confirmation to submit</strong>
+              <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
+                {awaitingConfirmationApps.map((app) => (
+                  <div
+                    key={app.id}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}
+                  >
+                    <span>
+                      <strong>{app.application_number}</strong> · {app.course_name} ({app.university_name})
+                    </span>
+                    <Link className="primary-button compact-button" to={`/applications/${app.id}`}>
+                      Review &amp; Confirm <ArrowUpRight size={14} />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {rejectedDocsCount > 0 && (
+          <div className="feedback-card feedback-error" role="alert" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div>
+              <strong>{rejectedDocsCount} document(s) require re-upload</strong>
+              <p>Your agency flagged a document with review comments. Replace the file so your applications aren’t blocked.</p>
+            </div>
+            <Link className="secondary-button compact-button" to="/documents">
+              Fix Documents
+            </Link>
+          </div>
+        )}
+
         {pendingRequests.length > 0 && (
           <div className="feedback-card" role="status" style={{ alignItems: 'flex-start' }}>
-            <ShieldAlert size={20} />
+            <ShieldAlert size={20} color="#176b50" />
             <div style={{ flex: 1 }}>
               <strong>{pendingRequests.length} agency link request(s) waiting for your approval</strong>
               <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
@@ -253,11 +415,11 @@ export default function DashboardPage() {
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <Link className="secondary-button compact-button" to="/profile">
+                  Academic &amp; Test Records
+                </Link>
                 <Link className="secondary-button compact-button" to="/profile/edit">
                   Edit profile
-                </Link>
-                <Link className="secondary-button compact-button" to="/documents?category=ENGLISH_TEST">
-                  English &amp; other docs
                 </Link>
               </div>
             </div>
@@ -279,11 +441,11 @@ export default function DashboardPage() {
                         <Circle size={18} color="#94a3b8" />
                       )}
                     </div>
-                    <p style={{ margin: 0, fontSize: '12.5px', color: '#475569' }}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#475569' }}>
                       {item.description}
                     </p>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 600, color: item.done ? '#166534' : '#1d4ed8' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px', fontWeight: 600, color: item.done ? '#166534' : '#176b50' }}>
                     <span>{item.done ? 'Completed' : 'Action required'}</span>
                     <span>{item.actionLabel} →</span>
                   </div>
@@ -296,18 +458,34 @@ export default function DashboardPage() {
         <section className="panel detail-main">
           <div className="panel-heading">
             <div>
-              <h2>Agency Details</h2>
+              <h2>Agency Details &amp; Consent</h2>
               <p>
                 {approvedAgencies.length
-                  ? 'Your connected advisory agency handles application preparation and document verification.'
-                  : 'Connect with a registered agency using their invite code so they can assist with your applications.'}
+                  ? 'Manage which advisory agencies can prepare and submit applications on your behalf.'
+                  : 'Connect with a registered agency using their invite code or browse active agencies.'}
               </p>
             </div>
-            {approvedAgencies.length > 0 && (
-              <span className="status-badge status-verified">
-                {approvedAgencies.length} Connected
-              </span>
-            )}
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {unlinkedAgencies.length > 0 && (
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => setShowDirectory((open) => !open)}
+                >
+                  {showDirectory ? 'Hide Directory' : `Browse Agencies (${unlinkedAgencies.length})`}
+                </button>
+              )}
+              {approvedAgencies.length > 0 && (
+                <span className="status-badge status-verified">
+                  {approvedAgencies.length} Connected
+                </span>
+              )}
+            </div>
+          </div>
+
+          {connectError && <div className="inline-error" role="alert" style={{ marginBottom: '12px' }}>{connectError}</div>}
+          <div style={{ marginBottom: connectMessage ? '12px' : 0 }}>
+            <SuccessBanner message={connectMessage} onDismiss={() => setConnectMessage('')} />
           </div>
 
           {approvedAgencies.length > 0 ? (
@@ -319,11 +497,11 @@ export default function DashboardPage() {
                   <article className="agency-detail-card" key={link.id}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                       <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px' }}>
-                        <Building2 size={16} /> {link.agency_name || 'Linked Agency'}
+                        <Building2 size={16} color="#176b50" /> {link.agency_name || 'Linked Agency'}
                       </strong>
                       <StatusBadge status={(link.agency_status || 'ACTIVE').toLowerCase()} />
                     </div>
-                    <div style={{ display: 'grid', gap: '4px', fontSize: '13px', color: '#475569' }}>
+                    <div style={{ display: 'grid', gap: '5px', fontSize: '13px', color: '#475569' }}>
                       {link.agency_email && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                           <Mail size={14} /> {link.agency_email}
@@ -334,17 +512,6 @@ export default function DashboardPage() {
                           <MapPin size={14} /> {location}
                         </span>
                       )}
-                      {link.agency_invite_code && (
-                        <span>Invite code: <strong>{link.agency_invite_code}</strong></span>
-                      )}
-                      <span>
-                        Submission consent:{' '}
-                        <strong>
-                          {link.allow_submit_on_behalf
-                            ? 'Agency can submit on behalf'
-                            : 'Student confirmation required'}
-                        </strong>
-                      </span>
                       {linkedDate && (
                         <span>
                           Connected on:{' '}
@@ -356,18 +523,95 @@ export default function DashboardPage() {
                         </span>
                       )}
                     </div>
+
+                    <div className="consent-toggle-row">
+                      <span>
+                        <strong>Direct submission consent</strong>
+                        <span style={{ display: 'block', fontSize: '11.5px', color: '#64748b' }}>
+                          {link.allow_submit_on_behalf
+                            ? 'Agency can submit without waiting for confirmation'
+                            : 'Your one-tap confirmation is required before submit'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className={link.allow_submit_on_behalf ? 'primary-button compact-button' : 'secondary-button compact-button'}
+                        disabled={togglingConsentId === link.id}
+                        onClick={() => handleToggleConsent(link)}
+                      >
+                        {togglingConsentId === link.id
+                          ? 'Updating…'
+                          : link.allow_submit_on_behalf
+                            ? 'Enabled'
+                            : 'Enable'}
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      {confirmRevokeId === link.id ? (
+                        <div className="inline-confirm-bar">
+                          <span>Revoke agency access?</span>
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => setConfirmRevokeId(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="primary-button compact-button"
+                            style={{ background: '#dc2626' }}
+                            disabled={respondingLinkId === link.id}
+                            onClick={() => handleRespondPendingLink(link.id, 'revoke')}
+                          >
+                            Confirm Revoke
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          onClick={() => setConfirmRevokeId(link.id)}
+                        >
+                          Revoke Access
+                        </button>
+                      )}
+                    </div>
                   </article>
                 )
               })}
             </div>
           ) : (
             <p className="muted-copy" style={{ marginBottom: '12px' }}>
-              No agency linked yet. Enter your agency invite code below or approve a pending agency request above.
+              No agency linked yet. Enter your agency invite code below, browse registered agencies, or approve a pending request above.
             </p>
           )}
 
-          {connectError && <div className="inline-error" role="alert" style={{ marginBottom: '12px' }}>{connectError}</div>}
-          {connectMessage && <div className="feedback-card" role="status" style={{ marginBottom: '12px' }}><span>{connectMessage}</span></div>}
+          {showDirectory && unlinkedAgencies.length > 0 && (
+            <div className="agency-directory-grid" style={{ marginBottom: '14px' }}>
+              {unlinkedAgencies.map((agency) => (
+                <div className="agency-directory-card" key={agency.id}>
+                  <div>
+                    <strong style={{ fontSize: '14px', color: '#0f172a' }}>{agency.name}</strong>
+                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                      {[agency.city, agency.country].filter(Boolean).join(', ') || 'Registered Agency'}
+                      {agency.contact_email ? ` · ${agency.contact_email}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary-button compact-button"
+                    disabled={connectingAgencyId === agency.id}
+                    onClick={() => handleConnectDirectoryAgency(agency)}
+                  >
+                    {connectingAgencyId === agency.id ? 'Connecting…' : 'Connect Agency'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <form
             onSubmit={handleConnectByCode}
             style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}
@@ -385,10 +629,52 @@ export default function DashboardPage() {
               disabled={!inviteCodeInput.trim() || connectingCode}
               type="submit"
             >
-              {connectingCode ? 'Connecting…' : 'Connect Agency'}
+              {connectingCode ? 'Connecting…' : 'Connect by Invite Code'}
             </button>
           </form>
         </section>
+
+        {applications.length > 0 && (
+          <section className="panel dashboard-table-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Recent Applications</h2>
+                <p>Latest status updates on your university applications.</p>
+              </div>
+              <Link className="subtle-link" to="/applications">
+                View all <ArrowUpRight size={14} />
+              </Link>
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Application</th>
+                    <th>University</th>
+                    <th>Course</th>
+                    <th>Intake</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {applications.slice(0, 5).map((app) => (
+                    <tr key={app.id}>
+                      <td>
+                        <Link to={`/applications/${app.id}`}>
+                          <strong>{app.application_number}</strong>
+                        </Link>
+                      </td>
+                      <td>{app.university_name || '—'}</td>
+                      <td>{app.course_name || '—'}</td>
+                      <td>{app.intake || '—'}</td>
+                      <td><StatusBadge status={app.application_status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </div>
     )
   }
@@ -397,15 +683,18 @@ export default function DashboardPage() {
   const moreInfoApps = applications.filter((app) => app.application_status === 'more_info')
   const approvedLinks = agencyLinks.filter((link) => link.status === 'APPROVED')
   const pendingLinks = agencyLinks.filter((link) => link.status === 'PENDING')
+  const signupInviteUrl = user?.agency_invite_code
+    ? `${window.location.origin}/signup?code=${encodeURIComponent(user.agency_invite_code)}`
+    : ''
 
   return (
     <div className="page-stack">
       <section className="welcome-row">
         <div>
           <p className="eyebrow">AGENCY WORKSPACE</p>
-          <h1>Agency dashboard</h1>
+          <h1>{user?.agency_name || 'Agency dashboard'}</h1>
           <p className="muted-copy">
-            Onboard or link students, verify documents, and prepare or resubmit applications on their behalf.
+            Onboard or link students, verify documents side-by-side, and prepare or resubmit applications on their behalf.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -413,18 +702,28 @@ export default function DashboardPage() {
             <button
               type="button"
               className="secondary-button"
-              onClick={() => handleCopyAgencyCode(user.agency_invite_code)}
-              title="Share this code with students so they connect directly to your agency"
+              onClick={() => handleCopyText(user.agency_invite_code, 'code')}
+              title="Copy your agency invite code"
             >
-              Invite Code: <strong>{user.agency_invite_code}</strong>{' '}
-              ({copiedCode ? 'Copied' : 'Copy'})
+              <Copy size={15} /> Code: <strong>{user.agency_invite_code}</strong>{' '}
+              ({copiedKey === 'code' ? 'Copied!' : 'Copy'})
             </button>
           )}
-          <Link className="secondary-button" to="/students">
-            My students ({approvedLinks.length})
+          {signupInviteUrl && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => handleCopyText(signupInviteUrl, 'link')}
+              title="Copy student registration invite link"
+            >
+              <Copy size={15} /> {copiedKey === 'link' ? 'Invite Link Copied!' : 'Copy Signup Link'}
+            </button>
+          )}
+          <Link className="secondary-button" to="/courses">
+            <Compass size={16} /> Explore courses
           </Link>
-          <Link className="primary-button" to="/documents">
-            Documents to verify ({pendingDocs.length})
+          <Link className="primary-button" to="/applications/new">
+            <Plus size={16} /> New application
           </Link>
         </div>
       </section>
@@ -435,24 +734,28 @@ export default function DashboardPage() {
           label="Approved students"
           value={students.length}
           note={`${pendingLinks.length} pending approval`}
+          to="/students"
         />
         <StatCard
           icon={FileCheck2}
           label="Documents to verify"
           value={pendingDocs.length}
           note="Pending verification from linked students"
+          to="/documents"
         />
         <StatCard
           icon={AlertCircle}
           label="Need response"
           value={moreInfoApps.length}
           note="Applications in more_info status"
+          to="/applications"
         />
         <StatCard
-          icon={Users}
+          icon={FileText}
           label="Total applications"
           value={applications.length}
-          note="Across linked students"
+          note={`${approvedLinks.length} approved student links`}
+          to="/applications"
         />
       </section>
 
@@ -476,7 +779,7 @@ export default function DashboardPage() {
                     <tr key={doc.id}>
                       <td>
                         <strong>{doc.document_name}</strong>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>{doc.document_category}</div>
+                        <div style={{ fontSize: '11.5px', color: '#64748b' }}>{doc.document_category}</div>
                       </td>
                       <td>{doc.student_name || `Student #${doc.student}`}</td>
                       <td><StatusBadge status={doc.verification_status?.toLowerCase()} /></td>
@@ -556,7 +859,7 @@ export default function DashboardPage() {
                           <span><strong>{link.student_name || `Student #${link.student}`}</strong><small>{link.student_email}</small></span>
                         </Link>
                       ) : (
-                        <span><strong>{link.student_name || `Student #${link.student}`}</strong><div style={{ fontSize: '11px', color: '#64748b' }}>{link.student_email}</div></span>
+                        <span><strong>{link.student_name || `Student #${link.student}`}</strong><div style={{ fontSize: '11.5px', color: '#64748b' }}>{link.student_email}</div></span>
                       )}
                     </td>
                     <td><StatusBadge status={link.status?.toLowerCase()} /></td>

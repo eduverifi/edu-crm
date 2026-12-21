@@ -1,22 +1,36 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, BookOpen, Calendar, MapPin, Search, Users } from 'lucide-react'
+import {
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Globe,
+  MapPin,
+  Search,
+  Users,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { EmptyState } from './Feedback'
+import { useAuth } from '../context/useAuth'
 
 export default function AvailableCoursesGrid({
   courses = [],
   universities = [],
   appliedCourseIds = [],
   title = 'Available Courses',
-  subtitle = 'Browse active courses and click Apply Now to start an application.',
+  subtitle = 'Browse active courses and check admission dates, seats, and eligibility requirements.',
 }) {
+  const { role } = useAuth()
+  const isAgent = role === 'AGENT'
   const [search, setSearch] = useState('')
   const [universityFilter, setUniversityFilter] = useState('')
   const [countryFilter, setCountryFilter] = useState('')
   const [stateFilter, setStateFilter] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
   const [intakeFilter, setIntakeFilter] = useState('')
+  const [openOnly, setOpenOnly] = useState(false)
 
   const appliedSet = useMemo(
     () => new Set(appliedCourseIds.map((id) => String(id))),
@@ -54,6 +68,8 @@ export default function AvailableCoursesGrid({
   const filteredCourses = useMemo(() => {
     const query = search.trim().toLowerCase()
     return courses.filter((course) => {
+      const isOpen = course.is_open !== false && Number(course.seat_available) > 0
+      if (openOnly && !isOpen) return false
       const matchesUniversity =
         !universityFilter || String(course.university_id) === String(universityFilter)
       const matchesCountry =
@@ -74,6 +90,7 @@ export default function AvailableCoursesGrid({
           course.university_state,
           course.university_country,
           course.qualification_level,
+          course.degree_type,
           course.intake,
           course.course_details,
         ]
@@ -90,16 +107,37 @@ export default function AvailableCoursesGrid({
         matchesQuery
       )
     })
-  }, [courses, search, universityFilter, countryFilter, stateFilter, levelFilter, intakeFilter])
+  }, [courses, search, universityFilter, countryFilter, stateFilter, levelFilter, intakeFilter, openOnly])
+
+  const hasFilters = Boolean(
+    search || universityFilter || countryFilter || stateFilter || levelFilter || intakeFilter || openOnly,
+  )
+
+  function clearFilters() {
+    setSearch('')
+    setUniversityFilter('')
+    setCountryFilter('')
+    setStateFilter('')
+    setLevelFilter('')
+    setIntakeFilter('')
+    setOpenOnly(false)
+  }
 
   return (
     <section className="panel list-panel">
-      <div className="panel-heading">
+      <div className="panel-heading" style={{ padding: '18px 18px 0' }}>
         <div>
           <h2>{title}</h2>
           <p>{subtitle}</p>
         </div>
-        <span className="result-count">{filteredCourses.length} courses</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          {hasFilters && (
+            <button type="button" className="secondary-button compact-button" onClick={clearFilters}>
+              Reset filters
+            </button>
+          )}
+          <span className="result-count">{filteredCourses.length} courses</span>
+        </div>
       </div>
 
       <div className="list-toolbar" style={{ flexWrap: 'wrap' }}>
@@ -128,19 +166,21 @@ export default function AvailableCoursesGrid({
             </option>
           ))}
         </select>
-        <select
-          aria-label="Filter courses by state"
-          className="toolbar-select"
-          value={stateFilter}
-          onChange={(event) => setStateFilter(event.target.value)}
-        >
-          <option value="">All states</option>
-          {states.map((stateName) => (
-            <option key={stateName} value={stateName}>
-              {stateName}
-            </option>
-          ))}
-        </select>
+        {states.length > 0 && (
+          <select
+            aria-label="Filter courses by state"
+            className="toolbar-select"
+            value={stateFilter}
+            onChange={(event) => setStateFilter(event.target.value)}
+          >
+            <option value="">All states</option>
+            {states.map((stateName) => (
+              <option key={stateName} value={stateName}>
+                {stateName}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           aria-label="Filter courses by qualification level"
           className="toolbar-select"
@@ -180,10 +220,18 @@ export default function AvailableCoursesGrid({
             </option>
           ))}
         </select>
+        <label className="checkbox-field" style={{ fontSize: '12.5px', minHeight: '36px' }}>
+          <input
+            type="checkbox"
+            checked={openOnly}
+            onChange={(event) => setOpenOnly(event.target.checked)}
+          />
+          <span>Open only</span>
+        </label>
       </div>
 
       {filteredCourses.length ? (
-        <div className="courses-grid">
+        <div className="courses-grid" style={{ padding: '18px' }}>
           {filteredCourses.map((course) => {
             const isOpen = course.is_open !== false && Number(course.seat_available) > 0
             const closedLabel = course.closed_reason || 'Closed'
@@ -206,6 +254,13 @@ export default function AvailableCoursesGrid({
               course: String(course.course_id),
             })
             if (targetIntake) applyParams.set('intake', targetIntake)
+
+            const durationText = course.course_duration
+              ? `${course.course_duration} ${course.duration_unit || ''}`.trim()
+              : ''
+            const reqs = Array.isArray(course.requirements_checklist)
+              ? course.requirements_checklist
+              : []
 
             return (
               <article className="course-card" key={course.course_id}>
@@ -239,6 +294,17 @@ export default function AvailableCoursesGrid({
                   <span>
                     <Users size={14} /> {course.seat_available} seats
                   </span>
+                  {durationText && (
+                    <span>
+                      <Clock size={14} /> {durationText}
+                    </span>
+                  )}
+                  {course.study_mode && (
+                    <span>
+                      <Globe size={14} /> {course.study_mode}
+                      {course.delivery_mode ? ` · ${course.delivery_mode}` : ''}
+                    </span>
+                  )}
                   {courseIntake && (
                     <span>Intake: {courseIntake}</span>
                   )}
@@ -246,6 +312,29 @@ export default function AvailableCoursesGrid({
                     <Calendar size={14} /> {course.application_start_date} → {course.application_end_date}
                   </span>
                 </div>
+
+                {reqs.length > 0 && (
+                  <div
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      fontSize: '12px',
+                      color: '#475569',
+                    }}
+                  >
+                    <strong style={{ display: 'block', marginBottom: '4px', color: '#0f172a', fontSize: '11.5px' }}>
+                      Required Documents
+                    </strong>
+                    {reqs.slice(0, 2).map((req, idx) => (
+                      <div key={req.key || idx} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <CheckCircle2 size={12} color="#176b50" />
+                        <span>{req.label || req.title || req}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="course-card-footer">
                   {appliedForSelectedIntake ? (
@@ -258,29 +347,38 @@ export default function AvailableCoursesGrid({
                     <span />
                   )}
 
-                  {appliedForSelectedIntake ? (
-                    <button
-                      className="secondary-button compact-button"
-                      disabled
-                      type="button"
-                    >
-                      Applied
-                    </button>
-                  ) : isOpen ? (
-                    <Link
-                      className="primary-button compact-button"
-                      to={`/applications/new?${applyParams.toString()}`}
-                    >
-                      Apply Now <ArrowRight size={14} />
-                    </Link>
+                  {isAgent ? (
+                    appliedForSelectedIntake ? (
+                      <button
+                        className="secondary-button compact-button"
+                        disabled
+                        type="button"
+                      >
+                        Applied
+                      </button>
+                    ) : isOpen ? (
+                      <Link
+                        className="primary-button compact-button"
+                        to={`/applications/new?${applyParams.toString()}`}
+                      >
+                        Apply Now <ArrowRight size={14} />
+                      </Link>
+                    ) : (
+                      <button
+                        className="secondary-button compact-button"
+                        disabled
+                        type="button"
+                      >
+                        {closedLabel}
+                      </button>
+                    )
                   ) : (
-                    <button
+                    <Link
                       className="secondary-button compact-button"
-                      disabled
-                      type="button"
+                      to={hasAnyApplication ? '/applications' : '/documents'}
                     >
-                      {closedLabel}
-                    </button>
+                      {hasAnyApplication ? 'View Application' : 'Prepare Documents'} <ArrowRight size={14} />
+                    </Link>
                   )}
                 </div>
               </article>
@@ -291,6 +389,13 @@ export default function AvailableCoursesGrid({
         <EmptyState
           title="No matching courses"
           description="No active courses match your search or filter criteria."
+          action={
+            hasFilters ? (
+              <button type="button" className="secondary-button" onClick={clearFilters}>
+                Clear all filters
+              </button>
+            ) : null
+          }
         />
       )}
     </section>

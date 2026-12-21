@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Ban, Briefcase, Building2, Eye, EyeOff, GraduationCap, Menu, Plus } from 'lucide-react'
 
 import { useAuth } from '../../../context/useAuth'
 import { countryOptions } from '../../../constants/countries'
@@ -65,6 +66,9 @@ export default function AdminDashboard({ section = 'overview' }) {
   const [agentStatusFilter, setAgentStatusFilter] = useState('ALL')
   const [expandedAgencyId, setExpandedAgencyId] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [showUniPw, setShowUniPw] = useState(false)
+  const [showAgentPw, setShowAgentPw] = useState(false)
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -334,28 +338,28 @@ export default function AdminDashboard({ section = 'overview' }) {
       title: 'Total Universities',
       value: summary?.total_universities ?? 0,
       description: `${summary?.active_universities ?? 0} active · ${summary?.pending_universities ?? 0} pending`,
-      icon: '🏛',
+      icon: Building2,
       color: 'green',
     },
     {
       title: 'Suspended Universities',
       value: summary?.suspended_universities ?? 0,
       description: 'Inactive university accounts',
-      icon: '⊘',
+      icon: Ban,
       color: 'red',
     },
     {
       title: 'Registered Agencies',
       value: summary?.total_agencies ?? summary?.total_agents ?? 0,
       description: `${summary?.active_agencies ?? 0} active · ${summary?.suspended_agencies ?? 0} suspended`,
-      icon: '🏢',
+      icon: Briefcase,
       color: 'blue',
     },
     {
       title: 'Students & Applications',
       value: `${summary?.total_students ?? 0} / ${summary?.total_applications ?? 0}`,
       description: 'Total students / applications',
-      icon: '📊',
+      icon: GraduationCap,
       color: 'orange',
     },
   ]
@@ -369,13 +373,23 @@ export default function AdminDashboard({ section = 'overview' }) {
 
   return (
     <div className="admin-dashboard">
-      <AdminSidebar />
+      <AdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <main className="admin-main">
         <header className="admin-topbar">
-          <div>
-            <span className="admin-top-label">ADMINISTRATION</span>
-            <h1>{pageTitle}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              type="button"
+              className="admin-mobile-menu-btn"
+              aria-label="Open navigation"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu size={19} />
+            </button>
+            <div>
+              <span className="admin-top-label">ADMINISTRATION</span>
+              <h1>{pageTitle}</h1>
+            </div>
           </div>
 
           <div className="topbar-profile">
@@ -416,16 +430,21 @@ export default function AdminDashboard({ section = 'overview' }) {
                   </section>
 
                   <section className="statistics-grid">
-                    {statCards.map((item) => (
-                      <div className="statistics-card" key={item.title}>
-                        <div className="statistics-card-top">
-                          <span>{item.title}</span>
-                          <div className={`statistics-icon ${item.color}`}>{item.icon}</div>
+                    {statCards.map((item) => {
+                      const CardIcon = item.icon
+                      return (
+                        <div className="statistics-card" key={item.title}>
+                          <div className="statistics-card-top">
+                            <span>{item.title}</span>
+                            <div className={`statistics-icon ${item.color}`}>
+                              <CardIcon size={18} />
+                            </div>
+                          </div>
+                          <h3>{item.value}</h3>
+                          <p>{item.description}</p>
                         </div>
-                        <h3>{item.value}</h3>
-                        <p>{item.description}</p>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </section>
                 </>
               )}
@@ -445,7 +464,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         setUniFormError('')
                       }}
                     >
-                      {showUniForm ? 'Close Form' : '+ Add University'}
+                      {showUniForm ? 'Close Form' : (<><Plus size={15} /> Add University</>)}
                     </button>
                   </div>
 
@@ -484,15 +503,25 @@ export default function AdminDashboard({ section = 'overview' }) {
                       </label>
                       <label className="admin-field" htmlFor="uni-user-password">
                         <span>Initial Password <b>*</b></span>
-                        <input
-                          id="uni-user-password"
-                          required
-                          type="password"
-                          minLength={8}
-                          placeholder="Minimum 8 characters"
-                          value={uniForm.user_password}
-                          onChange={(e) => setUniForm({ ...uniForm, user_password: e.target.value })}
-                        />
+                        <div className="password-input-wrap">
+                          <input
+                            id="uni-user-password"
+                            required
+                            type={showUniPw ? 'text' : 'password'}
+                            minLength={8}
+                            placeholder="Minimum 8 characters"
+                            value={uniForm.user_password}
+                            onChange={(e) => setUniForm({ ...uniForm, user_password: e.target.value })}
+                          />
+                          <button
+                            type="button"
+                            className="password-toggle-btn"
+                            aria-label={showUniPw ? 'Hide password' : 'Show password'}
+                            onClick={() => setShowUniPw((p) => !p)}
+                          >
+                            {showUniPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
                       </label>
                       <label className="admin-field" htmlFor="uni-country">
                         <span>Country</span>
@@ -725,7 +754,7 @@ export default function AdminDashboard({ section = 'overview' }) {
                         setAgentFormError('')
                       }}
                     >
-                      {showAgentForm ? 'Close Form' : '+ Add Agency'}
+                      {showAgentForm ? 'Close Form' : (<><Plus size={15} /> Add Agency</>)}
                     </button>
                   </div>
 
@@ -785,15 +814,25 @@ export default function AdminDashboard({ section = 'overview' }) {
                       </label>
                       <label className="admin-field" htmlFor="agent-password">
                         <span>Initial Password <b>*</b></span>
-                        <input
-                          id="agent-password"
-                          required
-                          type="password"
-                          minLength={8}
-                          placeholder="Minimum 8 characters"
-                          value={agentForm.password}
-                          onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })}
-                        />
+                        <div className="password-input-wrap">
+                          <input
+                            id="agent-password"
+                            required
+                            type={showAgentPw ? 'text' : 'password'}
+                            minLength={8}
+                            placeholder="Minimum 8 characters"
+                            value={agentForm.password}
+                            onChange={(e) => setAgentForm({ ...agentForm, password: e.target.value })}
+                          />
+                          <button
+                            type="button"
+                            className="password-toggle-btn"
+                            aria-label={showAgentPw ? 'Hide password' : 'Show password'}
+                            onClick={() => setShowAgentPw((p) => !p)}
+                          >
+                            {showAgentPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
                       </label>
 
                       {agentFormError && (

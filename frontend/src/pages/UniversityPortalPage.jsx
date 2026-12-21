@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
@@ -13,8 +14,10 @@ import {
 import { Link } from 'react-router-dom'
 
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import StatusBadge from '../components/StatusBadge'
 import UniversityProfileSection from '../components/UniversityProfileSection'
 import { useAuth } from '../context/useAuth'
+import { getApplications } from '../services/applicationService'
 import {
   createCourse,
   createDepartment,
@@ -153,6 +156,7 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   const [university, setUniversity] = useState(null)
   const [departments, setDepartments] = useState([])
   const [courses, setCourses] = useState([])
+  const [applications, setApplications] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -179,14 +183,16 @@ export default function UniversityPortalPage({ section = 'overview' }) {
     if (!silent) setLoading(true)
     setError('')
     try {
-      const [profileData, deptData, courseData] = await Promise.all([
+      const [profileData, deptData, courseData, appData] = await Promise.all([
         getUniversityProfile(),
         getDepartments(),
         getCourses(),
+        getApplications().catch(() => []),
       ])
       setUniversity(profileData)
       setDepartments(deptData)
       setCourses(courseData)
+      setApplications(appData)
     } catch (requestError) {
       if (silent) {
         setActionError(requestError.message)
@@ -482,6 +488,9 @@ export default function UniversityPortalPage({ section = 'overview' }) {
   const activeDepartments = departments.filter((d) => d.status === 'ACTIVE')
   const activeCourses = courses.filter((c) => c.status === 'ACTIVE')
   const totalSeats = activeCourses.reduce((sum, item) => sum + Number(item.seat_available || 0), 0)
+  const pendingReviewApps = applications.filter((a) =>
+    ['submitted', 'under_review'].includes(a.application_status),
+  )
 
   return (
     <div className="page-stack">
@@ -498,37 +507,45 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                   'Manage your institutional profile, academic departments, and courses.'}
               </p>
             </div>
-            <div className="uni-hero-status">
-              <small>Account Status</small>
-              <strong>{university?.status || 'ACTIVE'}</strong>
+            <div className="uni-hero-actions">
+              <div className="uni-hero-status">
+                <small>Account Status</small>
+                <strong>{university?.status || 'ACTIVE'}</strong>
+              </div>
+              <Link className="secondary-button" to="/applications">
+                <Activity size={16} /> Admissions Queue ({pendingReviewApps.length})
+              </Link>
             </div>
           </section>
 
           <section className="stat-grid" aria-label="University statistics">
-            <article className="stat-card">
-              <div className="stat-icon"><Building2 size={20} /></div>
+            <Link className="stat-card stat-card-link" to="/applications">
+              <div className="stat-icon"><Activity size={20} /></div>
               <div className="stat-card-copy">
-                <span>Account Status</span>
-                <strong>{university?.status || 'ACTIVE'}</strong>
-                <small>{university?.official_email || 'Official email not set'}</small>
+                <span>Incoming Applications</span>
+                <strong>{applications.length}</strong>
+                <small>{pendingReviewApps.length} awaiting review</small>
               </div>
-            </article>
-            <article className="stat-card">
+              <ArrowUpRight size={16} className="stat-arrow" />
+            </Link>
+            <Link className="stat-card stat-card-link" to="/university/departments">
               <div className="stat-icon"><Layers size={20} /></div>
               <div className="stat-card-copy">
                 <span>Departments</span>
                 <strong>{departments.length}</strong>
                 <small>{activeDepartments.length} active</small>
               </div>
-            </article>
-            <article className="stat-card">
+              <ArrowUpRight size={16} className="stat-arrow" />
+            </Link>
+            <Link className="stat-card stat-card-link" to="/university/courses">
               <div className="stat-icon"><BookOpen size={20} /></div>
               <div className="stat-card-copy">
                 <span>Courses</span>
                 <strong>{courses.length}</strong>
                 <small>{activeCourses.length} active</small>
               </div>
-            </article>
+              <ArrowUpRight size={16} className="stat-arrow" />
+            </Link>
             <article className="stat-card">
               <div className="stat-icon"><Users size={20} /></div>
               <div className="stat-card-copy">
@@ -537,6 +554,53 @@ export default function UniversityPortalPage({ section = 'overview' }) {
                 <small>Across active courses</small>
               </div>
             </article>
+          </section>
+
+          <section className="panel dashboard-table-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Recent Admissions Queue</h2>
+                <p>Latest submitted applications awaiting review or decision.</p>
+              </div>
+              <Link className="subtle-link" to="/applications">
+                Open admissions queue <ArrowUpRight size={14} />
+              </Link>
+            </div>
+            {applications.length ? (
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Application</th>
+                      <th>Applicant</th>
+                      <th>Course</th>
+                      <th>Intake</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {applications.slice(0, 5).map((app) => (
+                      <tr key={app.id}>
+                        <td>
+                          <Link to={`/applications/${app.id}`}>
+                            <strong>{app.application_number}</strong>
+                          </Link>
+                        </td>
+                        <td>{app.student_name || `Student #${app.student}`}</td>
+                        <td>{app.course_name || '—'}</td>
+                        <td>{app.intake || '—'}</td>
+                        <td><StatusBadge status={app.application_status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState
+                title="No submitted applications yet"
+                description="Once students or agencies submit applications to your open courses, they will appear here."
+              />
+            )}
           </section>
 
           <section className="dashboard-columns">

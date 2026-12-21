@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, UserRoundPlus } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Eye, EyeOff, UserRoundPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -26,6 +26,8 @@ export default function SignupPage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [showPassword1, setShowPassword1] = useState(false)
+  const [showPassword2, setShowPassword2] = useState(false)
 
   useEffect(() => {
     if (role && role !== 'UNSUPPORTED') {
@@ -192,32 +194,52 @@ export default function SignupPage() {
               </label>
               <label className="form-field" htmlFor="signup-password">
                 <span>Password <b>*</b></span>
-                <input
-                  autoComplete="new-password"
-                  id="signup-password"
-                  name="password1"
-                  minLength={8}
-                  onChange={updateField}
-                  required
-                  type="password"
-                  value={details.password1}
-                />
+                <div className="password-input-wrap">
+                  <input
+                    autoComplete="new-password"
+                    id="signup-password"
+                    name="password1"
+                    minLength={8}
+                    onChange={updateField}
+                    required
+                    type={showPassword1 ? 'text' : 'password'}
+                    value={details.password1}
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle-btn"
+                    aria-label={showPassword1 ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword1((prev) => !prev)}
+                  >
+                    {showPassword1 ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
                 {fieldErrors.password1?.[0] && (
                   <small className="auth-field-error">{fieldErrors.password1[0]}</small>
                 )}
               </label>
               <label className="form-field" htmlFor="signup-password-confirm">
                 <span>Confirm password <b>*</b></span>
-                <input
-                  autoComplete="new-password"
-                  id="signup-password-confirm"
-                  name="password2"
-                  minLength={8}
-                  onChange={updateField}
-                  required
-                  type="password"
-                  value={details.password2}
-                />
+                <div className="password-input-wrap">
+                  <input
+                    autoComplete="new-password"
+                    id="signup-password-confirm"
+                    name="password2"
+                    minLength={8}
+                    onChange={updateField}
+                    required
+                    type={showPassword2 ? 'text' : 'password'}
+                    value={details.password2}
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle-btn"
+                    aria-label={showPassword2 ? 'Hide confirmation password' : 'Show confirmation password'}
+                    onClick={() => setShowPassword2((prev) => !prev)}
+                  >
+                    {showPassword2 ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
                 {fieldErrors.password2?.[0] && (
                   <small className="auth-field-error">{fieldErrors.password2[0]}</small>
                 )}

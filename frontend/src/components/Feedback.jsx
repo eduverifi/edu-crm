@@ -1,4 +1,4 @@
-import { AlertCircle, LoaderCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FolderOpen, LoaderCircle } from 'lucide-react'
 
 export function LoadingState({ label = 'Loading data…' }) {
   return (
@@ -26,10 +26,34 @@ export function ErrorState({ message, onRetry }) {
   )
 }
 
-export function EmptyState({ title, description, action }) {
+export function SuccessBanner({ message, onDismiss }) {
+  if (!message) return null
+  return (
+    <div className="inline-success" role="status">
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+        <CheckCircle2 size={17} />
+        <span>{message}</span>
+      </span>
+      {onDismiss && (
+        <button
+          type="button"
+          className="inline-dismiss"
+          aria-label="Dismiss message"
+          onClick={onDismiss}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function EmptyState({ title, description, action, icon: Icon = FolderOpen }) {
   return (
     <div className="empty-state">
-      <div className="empty-state-mark">E</div>
+      <div className="empty-state-mark">
+        <Icon size={20} />
+      </div>
       <h3>{title}</h3>
       <p>{description}</p>
       {action}

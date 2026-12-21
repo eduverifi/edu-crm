@@ -3,8 +3,10 @@ import {
   Activity,
   BookOpen,
   Building2,
+  Compass,
   Layers,
   LayoutDashboard,
+  LogOut,
   Menu,
   Users,
   X,
@@ -16,6 +18,7 @@ import { signOut } from '../services/authService'
 
 const pageTitles = {
   '/dashboard': 'Overview',
+  '/courses': 'Explore courses',
   '/students': 'Students',
   '/agency/team': 'Agents',
   '/profile': 'My profile',
@@ -61,6 +64,7 @@ export default function AppShell() {
     role === 'AGENT'
       ? [
           { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+          { to: '/courses', label: 'Explore courses', icon: Compass },
           { to: '/students', label: 'My students', icon: Users },
           { to: '/documents', label: 'Documents', icon: BookOpen },
           { to: '/applications', label: 'Applications', icon: Activity },
@@ -78,6 +82,7 @@ export default function AppShell() {
           ]
         : [
             { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+            { to: '/courses', label: 'Explore courses', icon: Compass },
             { to: '/profile', label: 'My profile', icon: Users },
             { to: '/applications', label: 'My applications', icon: Activity },
             { to: '/documents', label: 'My documents', icon: BookOpen },
@@ -148,7 +153,7 @@ export default function AppShell() {
             onClick={handleSignOut}
             type="button"
           >
-            <X size={18} />
+            <LogOut size={18} />
             <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
           </button>
         </div>

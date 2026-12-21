@@ -9,7 +9,7 @@ from educonnect.agencies.models import Agency, AgencyMember
 from educonnect.courses.models import Course
 from educonnect.departments.models import Department
 from educonnect.documents.models import Document
-from educonnect.students.models import Student, StudentAgencyLink, StudentIdentity
+from educonnect.students.models import EducationRecord, Student, StudentAgencyLink, StudentIdentity
 from educonnect.universities.models import University
 from educonnect.users.models import User
 
@@ -187,8 +187,13 @@ class ApplicationAPITests(TestCase):
         )
         self.client = APIClient()
 
-    def attach_doc(self, application, verification_status=Document.VerificationStatus.VERIFIED):
-        return Document.objects.create(
+    def attach_doc(
+        self,
+        application,
+        verification_status=Document.VerificationStatus.VERIFIED,
+        include_education=True,
+    ):
+        id_doc = Document.objects.create(
             student=application.student,
             application=application,
             document_category=Document.DocumentCategory.IDENTITY,
@@ -201,6 +206,37 @@ class ApplicationAPITests(TestCase):
             verification_status=verification_status,
             verified_by=self.agent if verification_status != Document.VerificationStatus.PENDING else None,
         )
+        if include_education:
+            course_level = getattr(application.course, "qualification_level", "")
+            edu_level = (
+                EducationRecord.EducationLevel.UNDERGRADUATE
+                if course_level == Course.QualificationLevel.POSTGRADUATE
+                else EducationRecord.EducationLevel.POSTGRADUATE
+                if course_level == Course.QualificationLevel.DOCTORAL
+                else EducationRecord.EducationLevel.SECONDARY
+            )
+            edu_record = EducationRecord.objects.create(
+                student=application.student,
+                education_level=edu_level,
+                school_name="Test School" if edu_level == EducationRecord.EducationLevel.SECONDARY else "",
+                institution_name="" if edu_level == EducationRecord.EducationLevel.SECONDARY else "Test University",
+                qualification_name="Academic Qualification",
+            )
+            Document.objects.create(
+                student=application.student,
+                application=application,
+                education_record=edu_record,
+                document_category=Document.DocumentCategory.EDUCATION,
+                document_name="Academic Transcript",
+                document_file=SimpleUploadedFile(
+                    "transcript.pdf",
+                    b"%PDF-1.4 transcript",
+                    content_type="application/pdf",
+                ),
+                verification_status=verification_status,
+                verified_by=self.agent if verification_status != Document.VerificationStatus.PENDING else None,
+            )
+        return id_doc
 
     def test_student_must_apply_through_agency_and_agency_requires_verified_docs(self):
         # Students cannot create, edit, delete, or directly submit applications without an agency
@@ -247,7 +283,7 @@ class ApplicationAPITests(TestCase):
         )
 
         # Agency cannot submit an application with a PENDING document
-        pending_doc = self.attach_doc(self.own_application, Document.VerificationStatus.PENDING)
+        self.attach_doc(self.own_application, Document.VerificationStatus.PENDING)
         self.client.force_authenticate(self.agent)
         blocked_submit = self.client.patch(
             f"/api/applications/{self.own_application.id}/status/",
@@ -257,8 +293,9 @@ class ApplicationAPITests(TestCase):
         self.assertEqual(blocked_submit.status_code, 400)
 
         # Once verified, agency can request submission and student confirms via one-tap
-        pending_doc.verification_status = Document.VerificationStatus.VERIFIED
-        pending_doc.save(update_fields=["verification_status"])
+        self.own_application.documents.update(
+            verification_status=Document.VerificationStatus.VERIFIED,
+        )
         self.assertEqual(
             self.client.patch(
                 f"/api/applications/{self.own_application.id}/status/",
@@ -665,3 +702,442 @@ class ApplicationAPITests(TestCase):
         by_course = {item["course_id"]: item for item in catalog_res.data}
         self.assertEqual(by_course[intake_course.course_id]["intake"], "Spring 2027")
         self.assertTrue(by_course[intake_course.course_id]["already_applied"])
+
+    def test_submission_enforces_attached_identity_and_course_matched_education(self):
+        pg_course = Course.objects.create(
+            department=self.department,
+            course_name="Master of Computing",
+            qualification_level=Course.QualificationLevel.POSTGRADUATE,
+            seat_available=15,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            intake="September 2026",
+            status=Course.Status.ACTIVE,
+        )
+        self.student_link.allow_submit_on_behalf = True
+        self.student_link.save(update_fields=["allow_submit_on_behalf"])
+
+        self.client.force_authenticate(self.agent)
+        create_res = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": pg_course.course_id,
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 201)
+        app_id = create_res.data["id"]
+        self.assertEqual(create_res.data["course_qualification_level"], "Postgraduate")
+        self.assertEqual(create_res.data["document_requirements"]["education"]["recommended_level"], "UNDERGRADUATE")
+        self.assertFalse(create_res.data["document_requirements"]["identity"]["attached"])
+        self.assertFalse(create_res.data["document_requirements"]["education"]["attached"])
+
+        # Attach only SECONDARY education -> fails both missing Identity & PG Education mismatch
+        sec_record = EducationRecord.objects.create(
+            student=self.student,
+            education_level=EducationRecord.EducationLevel.SECONDARY,
+            school_name="High School",
+            qualification_name="Grade 12",
+        )
+        sec_doc = Document.objects.create(
+            student=self.student,
+            application_id=app_id,
+            education_record=sec_record,
+            document_category=Document.DocumentCategory.EDUCATION,
+            document_name="High School Cert",
+            document_file=SimpleUploadedFile("hs.pdf", b"%PDF-1.4 hs", content_type="application/pdf"),
+            verification_status=Document.VerificationStatus.VERIFIED,
+            verified_by=self.agent,
+        )
+        no_id_submit = self.client.patch(
+            f"/api/applications/{app_id}/status/",
+            {"new_status": "submitted"},
+            format="json",
+        )
+        self.assertEqual(no_id_submit.status_code, 400)
+
+        # Attach verified IDENTITY, still only SECONDARY education -> blocked for Postgraduate course
+        Document.objects.create(
+            student=self.student,
+            application_id=app_id,
+            document_category=Document.DocumentCategory.IDENTITY,
+            document_name="Passport Scan",
+            document_file=SimpleUploadedFile("id.pdf", b"%PDF-1.4 id", content_type="application/pdf"),
+            verification_status=Document.VerificationStatus.VERIFIED,
+            verified_by=self.agent,
+        )
+        wrong_edu_submit = self.client.patch(
+            f"/api/applications/{app_id}/status/",
+            {"new_status": "submitted"},
+            format="json",
+        )
+        self.assertEqual(wrong_edu_submit.status_code, 400)
+        self.assertIn("Undergraduate", str(wrong_edu_submit.data))
+        sec_doc.delete()
+
+        # Student uploads & attaches UNDERGRADUATE education directly via upload-with-details
+        import json as _json
+
+        self.client.force_authenticate(self.student.user)
+        ug_upload = self.client.post(
+            "/api/documents/upload-with-details/",
+            {
+                "student": self.student.id,
+                "application": app_id,
+                "document_category": "EDUCATION",
+                "document_name": "BSc Transcript",
+                "document_file": SimpleUploadedFile("bsc.pdf", b"%PDF-1.4 bsc", content_type="application/pdf"),
+                "details": _json.dumps(
+                    {
+                        "education_level": "UNDERGRADUATE",
+                        "institution_name": "City University",
+                        "qualification_name": "BSc CS",
+                    },
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(ug_upload.status_code, 201, ug_upload.data)
+        ug_doc_id = ug_upload.data["id"]
+
+        self.client.force_authenticate(self.agent)
+
+        # Unverified UNDERGRADUATE document still blocks submission
+        unverified_submit = self.client.patch(
+            f"/api/applications/{app_id}/status/",
+            {"new_status": "submitted"},
+            format="json",
+        )
+        self.assertEqual(unverified_submit.status_code, 400)
+
+        # Verify UNDERGRADUATE document -> submission succeeds!
+        verify_res = self.client.patch(
+            f"/api/documents/{ug_doc_id}/verification/",
+            {"verification_status": "VERIFIED"},
+            format="json",
+        )
+        self.assertEqual(verify_res.status_code, 200)
+
+        ok_submit = self.client.patch(
+            f"/api/applications/{app_id}/status/",
+            {"new_status": "submitted"},
+            format="json",
+        )
+        self.assertEqual(ok_submit.status_code, 200, ok_submit.data)
+        self.assertEqual(ok_submit.data["application_status"], "submitted")
+
+    def test_existing_documents_and_education_records_reuse_across_multiple_applications(self):
+        self.student_link.allow_submit_on_behalf = True
+        self.student_link.save(update_fields=["allow_submit_on_behalf"])
+
+        second_course = Course.objects.create(
+            department=self.department,
+            course_name="BSc Software Engineering",
+            qualification_level=Course.QualificationLevel.UNDERGRADUATE,
+            seat_available=25,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            intake="Spring 2027",
+            status=Course.Status.ACTIVE,
+        )
+        third_course = Course.objects.create(
+            department=self.department,
+            course_name="BSc AI",
+            qualification_level=Course.QualificationLevel.UNDERGRADUATE,
+            seat_available=25,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            intake="Spring 2027",
+            status=Course.Status.ACTIVE,
+        )
+
+        # Create one verified Identity doc + one Secondary Education record & verified doc
+        shared_id_doc = Document.objects.create(
+            student=self.student,
+            document_category=Document.DocumentCategory.IDENTITY,
+            document_name="Shared Passport",
+            document_file=SimpleUploadedFile("shared_id.pdf", b"%PDF-1.4 id", content_type="application/pdf"),
+            verification_status=Document.VerificationStatus.VERIFIED,
+            verified_by=self.agent,
+        )
+        shared_edu_rec = EducationRecord.objects.create(
+            student=self.student,
+            education_level=EducationRecord.EducationLevel.SECONDARY,
+            school_name="Model High School",
+            qualification_name="12th Board",
+        )
+        shared_edu_doc = Document.objects.create(
+            student=self.student,
+            education_record=shared_edu_rec,
+            document_category=Document.DocumentCategory.EDUCATION,
+            document_name="Shared 12th Certificate",
+            document_file=SimpleUploadedFile("shared_12th.pdf", b"%PDF-1.4 edu", content_type="application/pdf"),
+            verification_status=Document.VerificationStatus.VERIFIED,
+            verified_by=self.agent,
+        )
+
+        self.client.force_authenticate(self.agent)
+        # Create App 1 referencing existing documents & selected education record
+        app1_res = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": second_course.course_id,
+                "selected_education_ids": [shared_edu_rec.id],
+                "attachment_items": [
+                    {"document_id": shared_id_doc.id, "requirement_key": "identity_proof"},
+                    {
+                        "document_id": shared_edu_doc.id,
+                        "requirement_key": "twelfth_certificate",
+                        "education_record_id": shared_edu_rec.id,
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(app1_res.status_code, 201, app1_res.data)
+        app1_id = app1_res.data["id"]
+        self.assertEqual(app1_res.data["selected_education_records"], [shared_edu_rec.id])
+        self.assertTrue(app1_res.data["document_requirements"]["ready_to_submit"])
+
+        # Create App 2 referencing the EXACT SAME repository documents without detaching from App 1
+        app2_res = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": third_course.course_id,
+                "selected_education_ids": [shared_edu_rec.id],
+                "attachment_items": [
+                    {"document_id": shared_id_doc.id, "requirement_key": "identity_proof"},
+                    {
+                        "document_id": shared_edu_doc.id,
+                        "requirement_key": "twelfth_certificate",
+                        "education_record_id": shared_edu_rec.id,
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(app2_res.status_code, 201, app2_res.data)
+        app2_id = app2_res.data["id"]
+
+        # Verify BOTH applications can be submitted independently using the same non-duplicated documents
+        self.assertEqual(
+            self.client.patch(f"/api/applications/{app1_id}/status/", {"new_status": "submitted"}, format="json").status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.patch(f"/api/applications/{app2_id}/status/", {"new_status": "submitted"}, format="json").status_code,
+            200,
+        )
+
+        # Verify both applications still list both attached documents
+        app1_docs = self.client.get(f"/api/documents/?application={app1_id}")
+        app2_docs = self.client.get(f"/api/documents/?application={app2_id}")
+        self.assertEqual(len(app1_docs.data["results"] if "results" in app1_docs.data else app1_docs.data), 2)
+        self.assertEqual(len(app2_docs.data["results"] if "results" in app2_docs.data else app2_docs.data), 2)
+
+    def test_upload_education_with_board_registration_and_sync_attachment_removal(self):
+        import json as _json
+
+        Document.objects.create(
+            student=self.student,
+            document_category=Document.DocumentCategory.IDENTITY,
+            document_name="Aadhaar Card",
+            document_file=SimpleUploadedFile("aadhaar.pdf", b"%PDF-1.4 aadhaar", content_type="application/pdf"),
+            verification_status=Document.VerificationStatus.VERIFIED,
+            verified_by=self.agent,
+        )
+
+        self.client.force_authenticate(self.student.user)
+        hs_upload = self.client.post(
+            "/api/documents/upload-with-details/",
+            {
+                "student": self.student.id,
+                "document_category": "EDUCATION",
+                "document_name": "Higher Secondary Certificate",
+                "document_file": SimpleUploadedFile("hs.pdf", b"%PDF-1.4 hs", content_type="application/pdf"),
+                "details": _json.dumps(
+                    {
+                        "education_level": "SECONDARY",
+                        "qualification_name": "Higher Secondary",
+                        "institution_name": "St. Mary's Higher Secondary School",
+                        "board_university": "Kerala State Board",
+                        "registration_number": "HS123456",
+                        "completion_date": "2021-06-01",
+                        "grade_percentage_score": "92%",
+                    },
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(hs_upload.status_code, 201, hs_upload.data)
+        edu_rec = EducationRecord.objects.get(pk=hs_upload.data["education_record"])
+        self.assertEqual(edu_rec.school_name, "St. Mary's Higher Secondary School")
+        self.assertEqual(edu_rec.board_university, "Kerala State Board")
+        self.assertEqual(edu_rec.registration_number, "HS123456")
+
+        support_doc = Document.objects.create(
+            student=self.student,
+            document_category=Document.DocumentCategory.SUPPORTING,
+            document_name="Transfer Certificate",
+            document_file=SimpleUploadedFile("tc.pdf", b"%PDF-1.4 tc", content_type="application/pdf"),
+        )
+        new_course = Course.objects.create(
+            department=self.department,
+            course_name="BTech Computer Science",
+            qualification_level=Course.QualificationLevel.UNDERGRADUATE,
+            seat_available=30,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            intake="December 2026",
+            status=Course.Status.ACTIVE,
+        )
+        self.client.force_authenticate(self.agent)
+        draft_res = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": new_course.course_id,
+                "selected_education_ids": [edu_rec.id],
+                "attachment_items": [
+                    {
+                        "document_id": hs_upload.data["id"],
+                        "requirement_key": "higher_secondary",
+                        "education_record_id": edu_rec.id,
+                    },
+                    {"document_id": support_doc.id, "requirement_key": "transfer_certificate"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(draft_res.status_code, 201, draft_res.data)
+        draft_id = draft_res.data["id"]
+        self.assertEqual(len(draft_res.data["attachments"]), 2)
+
+        # Removing supporting doc from attachment_items on PATCH removes the ApplicationDocument row
+        patch_res = self.client.patch(
+            f"/api/applications/{draft_id}/",
+            {
+                "attachment_items": [
+                    {
+                        "document_id": hs_upload.data["id"],
+                        "requirement_key": "higher_secondary",
+                        "education_record_id": edu_rec.id,
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200, patch_res.data)
+        self.assertEqual(len(patch_res.data["attachments"]), 1)
+        self.assertEqual(patch_res.data["attachments"][0]["document"], hs_upload.data["id"])
+
+    def test_form_options_api_and_database_driven_education_selection(self):
+        self.student_link.allow_submit_on_behalf = True
+        self.student_link.save(update_fields=["allow_submit_on_behalf"])
+
+        sslc_rec = EducationRecord.objects.create(
+            student=self.student,
+            education_level=EducationRecord.EducationLevel.SSLC,
+            school_name="Town High School",
+            qualification_name="SSLC",
+            board_university="Kerala Board",
+            registration_number="SSLC001",
+            completion_date=date(2019, 6, 1),
+            grade_percentage_score="90%",
+        )
+        ug_rec = EducationRecord.objects.create(
+            student=self.student,
+            education_level=EducationRecord.EducationLevel.UNDERGRADUATE,
+            institution_name="MG University College",
+            qualification_name="BSc Computer Science",
+            board_university="MG University",
+            field_of_study="Computer Science",
+            completion_date=date(2024, 6, 1),
+            grade_percentage_score="8.6 CGPA",
+        )
+        other_student_rec = EducationRecord.objects.create(
+            student=self.direct_student,
+            education_level=EducationRecord.EducationLevel.UNDERGRADUATE,
+            institution_name="Other College",
+            qualification_name="BCom",
+        )
+        verified_id = Document.objects.create(
+            student=self.student,
+            document_category=Document.DocumentCategory.IDENTITY,
+            document_name="Aadhaar Card",
+            document_file=SimpleUploadedFile("aadhaar.pdf", b"%PDF-1.4 id", content_type="application/pdf"),
+            verification_status=Document.VerificationStatus.VERIFIED,
+            verified_by=self.agent,
+        )
+
+        self.client.force_authenticate(self.agent)
+
+        # Unfiltered call detects student's highest current_education_level (UNDERGRADUATE)
+        opts_res = self.client.get(f"/api/applications/form-options/?student={self.student.id}")
+        self.assertEqual(opts_res.status_code, 200, opts_res.data)
+        self.assertEqual(opts_res.data["current_education_level"], "UNDERGRADUATE")
+        self.assertEqual([r["id"] for r in opts_res.data["education_qualifications"]], [ug_rec.id])
+        self.assertTrue(len(opts_res.data["identity_document_types"]) >= 5)
+        self.assertEqual(len(opts_res.data["supporting_document_types"]), 4)
+
+        # Dependent filtering by SSLC returns only SSLC record
+        sslc_opts = self.client.get(
+            f"/api/applications/form-options/?student={self.student.id}&education_level=SSLC",
+        )
+        self.assertEqual(sslc_opts.status_code, 200)
+        self.assertEqual([r["id"] for r in sslc_opts.data["education_qualifications"]], [sslc_rec.id])
+        self.assertIn("Town High School", sslc_opts.data["dependent_options"]["institutions"])
+
+        # Cross-student EducationRecord ID is rejected
+        bad_app = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": self.course.course_id,
+                "selected_education_ids": [other_student_rec.id],
+                "attachment_items": [{"document_id": verified_id.id, "requirement_key": "identity_proof"}],
+            },
+            format="json",
+        )
+        self.assertEqual(bad_app.status_code, 400)
+        self.assertIn("selected_education_ids", bad_app.data)
+
+        # Valid database-driven education selection without an Education PDF submits cleanly
+        pg_course = Course.objects.create(
+            department=self.department,
+            course_name="MSc Data Science",
+            qualification_level=Course.QualificationLevel.POSTGRADUATE,
+            seat_available=20,
+            application_start_date=date(2026, 1, 1),
+            application_end_date=date(2026, 12, 31),
+            intake="Fall 2026",
+            status=Course.Status.ACTIVE,
+        )
+        ok_app = self.client.post(
+            "/api/applications/",
+            {
+                "student": self.student.id,
+                "university": self.university.id,
+                "course": pg_course.course_id,
+                "selected_education_ids": [ug_rec.id],
+                "attachment_items": [{"document_id": verified_id.id, "requirement_key": "identity_proof"}],
+            },
+            format="json",
+        )
+        self.assertEqual(ok_app.status_code, 201, ok_app.data)
+        self.assertTrue(ok_app.data["document_requirements"]["ready_to_submit"])
+        submit_res = self.client.patch(
+            f"/api/applications/{ok_app.data['id']}/status/",
+            {"new_status": "submitted"},
+            format="json",
+        )
+        self.assertEqual(submit_res.status_code, 200, submit_res.data)
+        self.assertEqual(submit_res.data["application_status"], "submitted")

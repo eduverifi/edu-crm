@@ -596,9 +596,21 @@ class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         if "qualification_name" in attrs:
             attrs["qualification_name"] = qualification
 
+        if level in {
+            EducationRecord.EducationLevel.SECONDARY,
+            EducationRecord.EducationLevel.SSLC,
+            EducationRecord.EducationLevel.HIGHER_SECONDARY,
+        } and not school_name and institution_name:
+            school_name = institution_name
+            attrs["school_name"] = school_name
+
         if not level:
             raise serializers.ValidationError({"education_level": "Education level is required."})
-        if level == EducationRecord.EducationLevel.SECONDARY and not school_name:
+        if level in {
+            EducationRecord.EducationLevel.SECONDARY,
+            EducationRecord.EducationLevel.SSLC,
+            EducationRecord.EducationLevel.HIGHER_SECONDARY,
+        } and not school_name:
             raise serializers.ValidationError({"school_name": "School name is required."})
         if level in {
             EducationRecord.EducationLevel.CERTIFICATE,

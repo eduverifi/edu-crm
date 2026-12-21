@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     ApplicationConfirmSubmitAPIView,
     ApplicationDetailUpdateAPIView,
+    ApplicationFormOptionsAPIView,
     ApplicationListCreateAPIView,
     ApplicationStatusHistoryListAPIView,
     ApplicationStatusUpdateAPIView,
@@ -12,6 +13,11 @@ from .views import (
 )
 
 urlpatterns = [
+    path(
+        "form-options/",
+        ApplicationFormOptionsAPIView.as_view(),
+        name="application-form-options",
+    ),
     path(
         "catalog/universities/",
         CatalogUniversityListAPIView.as_view(),

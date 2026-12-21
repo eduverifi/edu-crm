@@ -307,7 +307,7 @@ class DocumentAPITests(TestCase):
         document.refresh_from_db()
         self.assertEqual(document.application_id, self.application.id)
 
-    def test_approved_agency_can_upload_and_verify_linked_only(self):
+    def test_approved_agency_can_view_and_verify_linked_only_cannot_upload(self):
         linked_doc = self.create_document(self.student, None, "Linked Passport")
         unlinked_doc = self.create_document(self.other_student, None, "Unlinked Passport")
 
@@ -316,6 +316,11 @@ class DocumentAPITests(TestCase):
         ids = [item["id"] for item in self.get_response_items(list_res)]
         self.assertIn(linked_doc.id, ids)
         self.assertNotIn(unlinked_doc.id, ids)
+
+        # Can download linked student's document
+        dl_res = self.client.get(f"{self.document_url}{linked_doc.id}/download/")
+        self.assertEqual(dl_res.status_code, status.HTTP_200_OK)
+        dl_res.close()
 
         # Cannot verify or download unlinked student's document
         self.assertEqual(
@@ -331,7 +336,7 @@ class DocumentAPITests(TestCase):
             status.HTTP_404_NOT_FOUND,
         )
 
-        # Cannot upload for unlinked student
+        # Cannot upload, replace, or delete document files as agency (student only)
         self.assertEqual(
             self.client.post(
                 self.document_url,
@@ -343,10 +348,8 @@ class DocumentAPITests(TestCase):
                 },
                 format="multipart",
             ).status_code,
-            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_403_FORBIDDEN,
         )
-
-        # Can upload for linked student
         self.assertEqual(
             self.client.post(
                 self.document_url,
@@ -358,7 +361,32 @@ class DocumentAPITests(TestCase):
                 },
                 format="multipart",
             ).status_code,
-            status.HTTP_201_CREATED,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"{self.document_url}upload-with-details/",
+                {
+                    "student": self.student.id,
+                    "document_category": "IDENTITY",
+                    "document_name": "Agency Upload With Details",
+                    "document_file": self.create_pdf_file(),
+                },
+                format="multipart",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"{self.document_url}{linked_doc.id}/",
+                {"document_file": self.create_pdf_file("replaced.pdf")},
+                format="multipart",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.delete(f"{self.document_url}{linked_doc.id}/").status_code,
+            status.HTTP_403_FORBIDDEN,
         )
 
         # Agency 1 rejects, Agency 2 verifies -> latest wins
@@ -688,12 +716,12 @@ class DocumentAPITests(TestCase):
         self.assertEqual(preview_res.status_code, status.HTTP_200_OK)
         self.assertTrue(preview_res.headers["Content-Disposition"].startswith("inline"))
         self.assertEqual(preview_res.headers["X-Frame-Options"], "SAMEORIGIN")
-        preview_res.close()
+        self.assertTrue(preview_res.getvalue().startswith(b"%PDF"))
 
         download_res = self.client.get(f"{self.document_url}{doc_id}/download/")
         self.assertEqual(download_res.status_code, status.HTTP_200_OK)
         self.assertTrue(download_res.headers["Content-Disposition"].startswith("attachment"))
-        download_res.close()
+        self.assertTrue(download_res.getvalue().startswith(b"%PDF"))
 
     def test_unified_education_category_supports_all_education_levels(self):
         missing_level = self.client.post(

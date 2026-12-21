@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileText, Plus, Search } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { FileText, Plus, RotateCcw, Search, X } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import AvailableCoursesGrid from '../components/AvailableCoursesGrid'
 import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
@@ -24,16 +24,31 @@ const UNIVERSITY_TABS = [
   ['rejected', 'Rejected'],
 ]
 
+const APPLICANT_TABS = [
+  ['all', 'All'],
+  ['draft', 'Draft'],
+  ['ready', 'Ready'],
+  ['submitted', 'Submitted'],
+  ['under_review', 'Under review'],
+  ['more_info', 'More info'],
+  ['accepted', 'Accepted'],
+  ['rejected', 'Rejected'],
+]
+
 export default function ApplicationsPage() {
   const { role } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const canApply = role === 'AGENT'
   const isUniversity = role === 'UNIVERSITY'
+  const initialCourseParam = searchParams.get('course') || 'all'
+
   const [applications, setApplications] = useState([])
   const [courses, setCourses] = useState([])
   const [universities, setUniversities] = useState([])
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
-  const [courseFilter, setCourseFilter] = useState('all')
+  const [courseFilter, setCourseFilter] = useState(initialCourseParam)
+  const [intakeFilter, setIntakeFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -61,16 +76,18 @@ export default function ApplicationsPage() {
     load()
   }, [load])
 
-  const universityCourses = useMemo(() => {
-    if (!isUniversity) return []
+  const courseOptions = useMemo(() => {
     const byId = new Map()
-    for (const course of courses) {
-      byId.set(String(course.course_id), {
-        id: String(course.course_id),
-        name: course.course_name,
-        intake: course.intake || '',
-        count: 0,
-      })
+    if (isUniversity) {
+      for (const course of courses) {
+        byId.set(String(course.course_id), {
+          id: String(course.course_id),
+          name: course.course_name,
+          universityName: '',
+          intake: course.intake || '',
+          count: 0,
+        })
+      }
     }
     for (const app of applications) {
       const key = String(app.course || '')
@@ -79,31 +96,48 @@ export default function ApplicationsPage() {
         byId.set(key, {
           id: key,
           name: app.course_name || `Course #${key}`,
+          universityName: isUniversity ? '' : (app.university_name || ''),
           intake: app.intake || '',
           count: 0,
         })
       }
       byId.get(key).count += 1
     }
-    return [...byId.values()]
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
   }, [isUniversity, courses, applications])
 
-  const courseScopedApplications = useMemo(() => {
-    if (!isUniversity || courseFilter === 'all') return applications
-    return applications.filter((app) => String(app.course) === String(courseFilter))
-  }, [applications, isUniversity, courseFilter])
+  const intakeOptions = useMemo(() => {
+    const counts = new Map()
+    for (const app of applications) {
+      if (courseFilter !== 'all' && String(app.course) !== String(courseFilter)) continue
+      const intakeVal = (app.intake || '').trim()
+      if (!intakeVal) continue
+      counts.set(intakeVal, (counts.get(intakeVal) || 0) + 1)
+    }
+    return [...counts.entries()].map(([name, count]) => ({ name, count }))
+  }, [applications, courseFilter])
+
+  const courseAndIntakeScoped = useMemo(() => {
+    return applications.filter((app) => {
+      const matchesCourse =
+        courseFilter === 'all' || String(app.course) === String(courseFilter)
+      const matchesIntake =
+        intakeFilter === 'all' || (app.intake || '').trim() === intakeFilter
+      return matchesCourse && matchesIntake
+    })
+  }, [applications, courseFilter, intakeFilter])
 
   const statusCounts = useMemo(() => {
-    const counts = { all: courseScopedApplications.length }
-    for (const app of courseScopedApplications) {
+    const counts = { all: courseAndIntakeScoped.length }
+    for (const app of courseAndIntakeScoped) {
       counts[app.application_status] = (counts[app.application_status] || 0) + 1
     }
     return counts
-  }, [courseScopedApplications])
+  }, [courseAndIntakeScoped])
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return courseScopedApplications.filter((application) => {
+    return courseAndIntakeScoped.filter((application) => {
       const matchesStatus = status === 'all' || application.application_status === status
       const matchesSearch =
         !query ||
@@ -121,7 +155,29 @@ export default function ApplicationsPage() {
           .includes(query)
       return matchesStatus && matchesSearch
     })
-  }, [courseScopedApplications, search, status])
+  }, [courseAndIntakeScoped, search, status])
+
+  function updateCourseFilter(nextCourse) {
+    setCourseFilter(nextCourse)
+    setIntakeFilter('all')
+    setPage(1)
+    if (nextCourse === 'all') {
+      searchParams.delete('course')
+    } else {
+      searchParams.set('course', nextCourse)
+    }
+    setSearchParams(searchParams, { replace: true })
+  }
+
+  function resetAllFilters() {
+    setSearch('')
+    setStatus('all')
+    setIntakeFilter('all')
+    updateCourseFilter('all')
+  }
+
+  const hasActiveFilters =
+    Boolean(search.trim()) || status !== 'all' || courseFilter !== 'all' || intakeFilter !== 'all'
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
@@ -132,6 +188,7 @@ export default function ApplicationsPage() {
 
   const appliedCourseIds =
     role === 'STUDENT' ? applications.map((app) => app.course).filter(Boolean) : []
+  const statusTabs = isUniversity ? UNIVERSITY_TABS : APPLICANT_TABS
 
   return (
     <div className="page-stack">
@@ -141,9 +198,9 @@ export default function ApplicationsPage() {
           <h1>{isUniversity ? 'Admissions Queue' : 'Applications'}</h1>
           <p className="muted-copy">
             {isUniversity
-              ? 'Review submitted applications for your university, inspect dossiers, and record decisions.'
+              ? 'Filter by course, intake, or stage to review submitted applications and record decisions.'
               : role === 'AGENT'
-                ? 'Prepare, track, and submit applications on behalf of your approved linked students.'
+                ? 'Prepare, filter by course, track, and submit applications on behalf of your approved linked students.'
                 : 'Track applications prepared and submitted on your behalf by your linked agency.'}
           </p>
         </div>
@@ -165,65 +222,37 @@ export default function ApplicationsPage() {
       )}
 
       <section className="panel list-panel">
-        {isUniversity && (
-          <>
-            {universityCourses.length > 0 && (
-              <div
-                className="quick-status-pills"
-                style={{ marginBottom: '12px' }}
-                role="tablist"
-                aria-label="Course-wise applications"
+        {courseOptions.length > 0 && (
+          <div className="app-course-filter-bar">
+            <span className="app-filter-label">Course-wise filter</span>
+            <div className="quick-status-pills" style={{ marginBottom: 0 }} role="tablist" aria-label="Course-wise applications">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={courseFilter === 'all'}
+                className={`status-pill-btn${courseFilter === 'all' ? ' active' : ''}`}
+                onClick={() => updateCourseFilter('all')}
               >
+                All Courses ({applications.length})
+              </button>
+              {courseOptions.map((courseItem) => (
                 <button
+                  key={courseItem.id}
                   type="button"
                   role="tab"
-                  aria-selected={courseFilter === 'all'}
-                  className={`status-pill-btn${courseFilter === 'all' ? ' active' : ''}`}
-                  onClick={() => {
-                    setCourseFilter('all')
-                    setPage(1)
-                  }}
+                  aria-selected={courseFilter === courseItem.id}
+                  className={`status-pill-btn${courseFilter === courseItem.id ? ' active' : ''}`}
+                  onClick={() => updateCourseFilter(courseItem.id)}
+                  title={courseItem.universityName ? `${courseItem.name} · ${courseItem.universityName}` : courseItem.name}
                 >
-                  All Courses ({applications.length})
-                </button>
-                {universityCourses.map((courseItem) => (
-                  <button
-                    key={courseItem.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={courseFilter === courseItem.id}
-                    className={`status-pill-btn${courseFilter === courseItem.id ? ' active' : ''}`}
-                    onClick={() => {
-                      setCourseFilter(courseItem.id)
-                      setPage(1)
-                    }}
-                  >
-                    {courseItem.name} ({courseItem.count})
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="quick-status-pills" style={{ marginBottom: '14px' }} role="tablist" aria-label="Application queue tabs">
-              {UNIVERSITY_TABS.map(([tabKey, label]) => (
-                <button
-                  key={tabKey}
-                  type="button"
-                  role="tab"
-                  aria-selected={status === tabKey}
-                  className={`status-pill-btn${status === tabKey ? ' active' : ''}`}
-                  onClick={() => {
-                    setStatus(tabKey)
-                    setPage(1)
-                  }}
-                >
-                  {label} ({statusCounts[tabKey] || 0})
+                  {courseItem.name} ({courseItem.count})
                 </button>
               ))}
             </div>
-          </>
+          </div>
         )}
 
-        <div className="list-toolbar">
+        <div className="list-toolbar doc-filter-toolbar">
           <div className="search-field">
             <Search size={18} />
             <input
@@ -235,47 +264,107 @@ export default function ApplicationsPage() {
               placeholder="Search application number, student, university, course, channel…"
               value={search}
             />
+            {search && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearch('')
+                  setPage(1)
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
-          {isUniversity && universityCourses.length > 0 && (
+
+          {courseOptions.length > 0 && (
             <select
               aria-label="Filter by course"
               className="toolbar-select"
-              onChange={(event) => {
-                setCourseFilter(event.target.value)
-                setPage(1)
-              }}
+              onChange={(event) => updateCourseFilter(event.target.value)}
               value={courseFilter}
             >
               <option value="all">All courses ({applications.length})</option>
-              {universityCourses.map((courseItem) => (
+              {courseOptions.map((courseItem) => (
                 <option key={courseItem.id} value={courseItem.id}>
-                  {courseItem.name} ({courseItem.count})
+                  {courseItem.name}
+                  {courseItem.universityName ? ` — ${courseItem.universityName}` : ''} ({courseItem.count})
                 </option>
               ))}
             </select>
           )}
-          {!isUniversity && (
+
+          {intakeOptions.length > 0 && (
             <select
-              aria-label="Filter by status"
+              aria-label="Filter by intake"
               className="toolbar-select"
               onChange={(event) => {
-                setStatus(event.target.value)
+                setIntakeFilter(event.target.value)
                 setPage(1)
               }}
-              value={status}
+              value={intakeFilter}
             >
-              <option value="all">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="ready">Ready</option>
-              <option value="submitted">Submitted</option>
-              <option value="under_review">Under review</option>
-              <option value="more_info">More information</option>
-              <option value="accepted">Accepted</option>
-              <option value="rejected">Rejected</option>
+              <option value="all">All intakes</option>
+              {intakeOptions.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name} ({item.count})
+                </option>
+              ))}
             </select>
           )}
-          <span className="result-count">{filtered.length} records</span>
+
+          <select
+            aria-label="Filter by status"
+            className="toolbar-select"
+            onChange={(event) => {
+              setStatus(event.target.value)
+              setPage(1)
+            }}
+            value={status}
+          >
+            {statusTabs.map(([tabKey, label]) => (
+              <option key={tabKey} value={tabKey}>
+                {tabKey === 'all' ? 'All statuses' : label} ({statusCounts[tabKey] || 0})
+              </option>
+            ))}
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={resetAllFilters}
+            >
+              <RotateCcw size={14} /> Reset
+            </button>
+          )}
+
+          <span className="result-count">
+            {filtered.length} of {applications.length}
+          </span>
         </div>
+
+        {(applications.length > 0 || isUniversity) && (
+          <div className="app-status-tabs-row" role="tablist" aria-label="Filter applications by status">
+            {statusTabs.map(([tabKey, label]) => (
+              <button
+                key={tabKey}
+                type="button"
+                role="tab"
+                aria-selected={status === tabKey}
+                className={`status-pill-btn${status === tabKey ? ' active' : ''}`}
+                onClick={() => {
+                  setStatus(tabKey)
+                  setPage(1)
+                }}
+              >
+                {label} ({statusCounts[tabKey] || 0})
+              </button>
+            ))}
+          </div>
+        )}
 
         {visible.length ? (
           <>
@@ -324,7 +413,7 @@ export default function ApplicationsPage() {
                       <td>
                         <StatusBadge status={application.application_status} />
                         {application.awaiting_student_confirmation && (
-                          <div style={{ fontSize: '11px', color: '#b45309', marginTop: '3px', fontWeight: 500 }}>
+                          <div style={{ fontSize: '11.5px', color: '#b45309', marginTop: '3px', fontWeight: 500 }}>
                             Awaiting student confirmation
                           </div>
                         )}
@@ -357,10 +446,10 @@ export default function ApplicationsPage() {
           </>
         ) : (
           <EmptyState
-            title={search || status !== 'all' ? 'No matching applications' : 'No applications yet'}
+            title={hasActiveFilters ? 'No matching applications' : 'No applications yet'}
             description={
-              search || status !== 'all'
-                ? 'Change the search or status filter and try again.'
+              hasActiveFilters
+                ? 'Change or reset your course, intake, status, or search filter and try again.'
                 : canApply
                   ? 'Use Apply Now on any course card above or click New application.'
                   : role === 'STUDENT'
@@ -368,7 +457,11 @@ export default function ApplicationsPage() {
                     : 'There are no applications available to your account yet.'
             }
             action={
-              search || status !== 'all' || !canApply ? null : (
+              hasActiveFilters ? (
+                <button type="button" className="secondary-button" onClick={resetAllFilters}>
+                  <RotateCcw size={14} /> Reset filters
+                </button>
+              ) : !canApply ? null : (
                 <Link className="primary-button" to="/applications/new">
                   <Plus size={17} /> New application
                 </Link>

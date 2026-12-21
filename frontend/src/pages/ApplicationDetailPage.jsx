@@ -7,15 +7,26 @@ import {
   Clock3,
   Download,
   Edit3,
+  Eye,
   FileText,
+  GraduationCap,
   Paperclip,
+  Plus,
   Trash2,
+  Upload,
   UserCheck,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
-import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import DocumentDetailFieldsGrid from '../components/DocumentDetailFieldsGrid'
+import DocumentPreviewModal from '../components/DocumentPreviewModal'
+import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
+import {
+  categoryLabel,
+  EDUCATION_LEVEL_LABELS,
+  validateDocumentDetailsAndFile,
+} from '../constants/documentFields'
 import { useAuth } from '../context/useAuth'
 import {
   confirmSubmitApplication,
@@ -29,6 +40,7 @@ import {
   attachDocumentToApplication,
   getDocumentDownloadUrl,
   getDocuments,
+  uploadDocumentWithDetails,
 } from '../services/documentService'
 
 const STATUS_LABELS = {
@@ -67,6 +79,14 @@ export default function ApplicationDetailPage() {
   const [studentDocs, setStudentDocs] = useState([])
   const [selectedDocId, setSelectedDocId] = useState('')
   const [attaching, setAttaching] = useState(false)
+  const [showQuickUpload, setShowQuickUpload] = useState(false)
+  const [uploadCategory, setUploadCategory] = useState('EDUCATION')
+  const [uploadDetails, setUploadDetails] = useState({})
+  const [uploadDocName, setUploadDocName] = useState('')
+  const [uploadFile, setUploadFile] = useState(null)
+  const [uploadingDoc, setUploadingDoc] = useState(false)
+  const [previewDoc, setPreviewDoc] = useState(null)
+  const [confirmingDeleteDraft, setConfirmingDeleteDraft] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [confirmingSubmit, setConfirmingSubmit] = useState(false)
 
@@ -146,7 +166,6 @@ export default function ApplicationDetailPage() {
   }
 
   async function handleDeleteDraft() {
-    if (!window.confirm('Delete this draft application? This frees the course & intake slot.')) return
     setDeletingDraft(true)
     setError('')
     try {
@@ -155,6 +174,7 @@ export default function ApplicationDetailPage() {
     } catch (requestError) {
       setError(requestError.message)
       setDeletingDraft(false)
+      setConfirmingDeleteDraft(false)
     }
   }
 
@@ -181,13 +201,71 @@ export default function ApplicationDetailPage() {
     setError('')
     setSuccessMessage('')
     try {
-      await attachDocumentToApplication(docId, null)
+      await attachDocumentToApplication(docId, {
+        application: null,
+        detach_application: Number(id),
+      })
       setSuccessMessage('Document detached from application.')
       await load({ silent: true })
     } catch (requestError) {
       setError(requestError.message)
     } finally {
       setBusyDocId(null)
+    }
+  }
+
+  function openQuickAddDocument(targetCategory, recommendedEducationLevel = '') {
+    setUploadCategory(targetCategory)
+    setUploadDetails(
+      targetCategory === 'EDUCATION' && recommendedEducationLevel
+        ? { education_level: recommendedEducationLevel }
+        : {},
+    )
+    setUploadDocName('')
+    setUploadFile(null)
+    setError('')
+    setSuccessMessage('')
+    setShowQuickUpload(true)
+  }
+
+  async function handleQuickUploadAndAttach(event) {
+    event.preventDefault()
+    setError('')
+    setSuccessMessage('')
+    const validationError = validateDocumentDetailsAndFile({
+      category: uploadCategory,
+      details: uploadDetails,
+      documentName: uploadDocName,
+      file: uploadFile,
+    })
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+    if (role !== 'STUDENT') {
+      setError('Only students can upload documents.')
+      return
+    }
+    setUploadingDoc(true)
+    const formData = new FormData()
+    formData.append('application', id)
+    formData.append('document_category', uploadCategory)
+    formData.append('document_name', uploadDocName.trim())
+    formData.append('document_file', uploadFile)
+    formData.append('details', JSON.stringify(uploadDetails))
+
+    try {
+      await uploadDocumentWithDetails(formData)
+      setShowQuickUpload(false)
+      setUploadDetails({})
+      setUploadDocName('')
+      setUploadFile(null)
+      setSuccessMessage('Document uploaded and attached to this application.')
+      await load({ silent: true })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setUploadingDoc(false)
     }
   }
 
@@ -212,7 +290,8 @@ export default function ApplicationDetailPage() {
     STATUS_LABELS[value] || value,
   ])
   const canUpdateStatus = !isDecided && statusOptions.length > 0
-  const canManageAttachments = canApplicantEdit
+  const canManageAttachments = (role === 'AGENT' || role === 'STUDENT') && isEditableStatus
+  const canUploadDocuments = role === 'STUDENT' && isEditableStatus
 
   const unattachedAttachableDocs = studentDocs.filter(
     (doc) =>
@@ -261,18 +340,35 @@ export default function ApplicationDetailPage() {
   ]
 
   const requiresVerification = Boolean(application.student_has_linked_agency || role === 'AGENT')
+  const docRequirements = application.document_requirements || {}
+  const identityReq = docRequirements.identity || {}
+  const educationReq = docRequirements.education || {}
+  const acceptedEducationLevels = new Set(educationReq.accepted_levels || [])
+  const educationRecords = dossier?.education_records || []
+
   const hasProfileBasics = Boolean(studentInfo?.first_name && (studentInfo?.email_address || studentInfo?.mobile_number))
   const hasAttachedDocs = attachedDocs.length > 0
   const hasNoRejectedDocs = !attachedDocs.some((doc) => doc.verification_status === 'REJECTED')
+  const identityOk = Boolean(identityReq.satisfied)
+  const educationOk = Boolean(educationReq.satisfied)
   const docsVerifiedOk =
     hasAttachedDocs &&
     hasNoRejectedDocs &&
     (!requiresVerification || attachedDocs.every((doc) => doc.verification_status === 'VERIFIED'))
   const readinessItems = [
     { label: 'Profile basics complete', ok: hasProfileBasics },
-    { label: 'At least one document attached', ok: hasAttachedDocs },
     {
-      label: requiresVerification ? 'Attached documents VERIFIED by agency' : 'No rejected documents attached',
+      label: requiresVerification
+        ? 'At least 1 verified Identity Document attached'
+        : 'At least 1 Identity Document attached',
+      ok: identityOk,
+    },
+    {
+      label: `${educationReq.required_label || 'Education'} document attached${requiresVerification ? ' & verified' : ''}`,
+      ok: educationOk,
+    },
+    {
+      label: requiresVerification ? 'All attached documents VERIFIED' : 'No rejected documents attached',
       ok: docsVerifiedOk,
     },
   ]
@@ -282,6 +378,7 @@ export default function ApplicationDetailPage() {
     ['University', application.university_name],
     ['Department', application.department_name],
     ['Course', application.course_name],
+    ['Course level', application.course_qualification_level],
     ['Intake', application.intake],
     ['Channel', application.channel || 'Direct (Student)'],
     ...(application.submission_method ? [['Submission method', application.submission_method]] : []),
@@ -318,14 +415,36 @@ export default function ApplicationDetailPage() {
             </Link>
           )}
           {canDeleteDraft && (
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={deletingDraft}
-              onClick={handleDeleteDraft}
-            >
-              <Trash2 size={15} /> {deletingDraft ? 'Deleting…' : 'Delete Draft'}
-            </button>
+            confirmingDeleteDraft ? (
+              <div className="inline-confirm-bar">
+                <span>Delete draft?</span>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  disabled={deletingDraft}
+                  onClick={() => setConfirmingDeleteDraft(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary-button compact-button"
+                  style={{ background: '#dc2626' }}
+                  disabled={deletingDraft}
+                  onClick={handleDeleteDraft}
+                >
+                  {deletingDraft ? 'Deleting…' : 'Confirm Delete'}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setConfirmingDeleteDraft(true)}
+              >
+                <Trash2 size={15} /> Delete Draft
+              </button>
+            )
           )}
           {canApplicantEdit && (
             <Link className="primary-button" to={`/applications/${application.id}/review`}>
@@ -407,18 +526,18 @@ export default function ApplicationDetailPage() {
       )}
 
       {error && <div className="inline-error" role="alert">{error}</div>}
-      {successMessage && (
-        <div className="feedback-card" role="status">
-          <span>{successMessage}</span>
-        </div>
-      )}
+      <SuccessBanner message={successMessage} onDismiss={() => setSuccessMessage('')} />
 
-      {canApplicantEdit && (
+      {(canApplicantEdit || (role === 'STUDENT' && isEditableStatus)) && (
         <section className="panel detail-main">
           <div className="panel-heading">
             <div>
               <h2>Submission Readiness Checklist</h2>
-              <p>Complete every requirement below before submitting this application.</p>
+              <p>
+                Every application requires at least one verified Identity Document and Education details/documents
+                matching{' '}
+                <strong>{application.course_qualification_level || 'this course'}</strong>.
+              </p>
             </div>
           </div>
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -576,6 +695,79 @@ export default function ApplicationDetailPage() {
         </div>
       </section>
 
+      <section className="panel detail-main">
+        <div className="panel-heading">
+          <div>
+            <h2>Course-Matched Education Details</h2>
+            <p>
+              {application.course_qualification_level
+                ? `${application.course_name} (${application.course_qualification_level}) requires ${educationReq.required_label || 'valid Education details'}.`
+                : 'Recorded education qualifications for this applicant.'}
+            </p>
+          </div>
+          {canUploadDocuments && (
+            <button
+              className="secondary-button compact-button"
+              type="button"
+              onClick={() => openQuickAddDocument('EDUCATION', educationReq.recommended_level || '')}
+            >
+              <Plus size={14} /> Add &amp; Attach Education Details
+            </button>
+          )}
+        </div>
+        {educationRecords.length ? (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Education Level</th>
+                  <th>School / Institution</th>
+                  <th>Qualification</th>
+                  <th>Field of Study</th>
+                  <th>Grade / GPA</th>
+                  <th>Course Match</th>
+                </tr>
+              </thead>
+              <tbody>
+                {educationRecords.map((rec) => {
+                  const matchesCourse =
+                    !acceptedEducationLevels.size || acceptedEducationLevels.has(rec.education_level)
+                  return (
+                    <tr key={rec.id}>
+                      <td>
+                        <strong>{EDUCATION_LEVEL_LABELS[rec.education_level] || rec.education_level}</strong>
+                      </td>
+                      <td>
+                        {rec.institution_name || rec.school_name || '—'}
+                        {(rec.institution_country || rec.country_of_study) && (
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>
+                            {rec.institution_country || rec.country_of_study}
+                          </div>
+                        )}
+                      </td>
+                      <td>{rec.qualification_name || '—'}</td>
+                      <td>{rec.field_of_study || '—'}</td>
+                      <td>{rec.gpa_cgpa_final_grade || rec.grade_percentage_score || '—'}</td>
+                      <td>
+                        <span className={`status-badge ${matchesCourse ? 'status-verified' : 'status-pending'}`}>
+                          {matchesCourse ? 'Matches course' : 'Other level'}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="section-empty">
+            {canUploadDocuments
+              ? 'No education details recorded yet. Use “Add & Attach Education Details” to add and attach the required qualification document.'
+              : 'No education details recorded yet. Ask the student to upload their education details and documents.'}
+          </p>
+        )}
+      </section>
+
       <section className="panel detail-main" id="student-documents">
         <div className="panel-heading">
           <div>
@@ -583,7 +775,7 @@ export default function ApplicationDetailPage() {
             <p>
               {role === 'UNIVERSITY'
                 ? 'Documents attached to this application'
-                : 'Files attached to this application and available student documents'}
+                : 'Attach at least 1 Identity Document and matching Education Document for this course.'}
             </p>
           </div>
           {role !== 'UNIVERSITY' && (
@@ -599,7 +791,7 @@ export default function ApplicationDetailPage() {
               <thead>
                 <tr>
                   <th>Document</th>
-                  <th>Category</th>
+                  <th>Category &amp; Level</th>
                   <th>Scope</th>
                   <th>Verification</th>
                   <th>Actions</th>
@@ -616,11 +808,27 @@ export default function ApplicationDetailPage() {
                           {doc.original_filename || 'File'}
                         </div>
                       </td>
-                      <td>{doc.document_category}</td>
+                      <td>
+                        <div>{categoryLabel[doc.document_category] || doc.document_category}</div>
+                        {doc.education_level && (
+                          <div style={{ fontSize: '11px', color: '#475569' }}>
+                            <GraduationCap size={12} style={{ verticalAlign: 'middle' }} />{' '}
+                            {EDUCATION_LEVEL_LABELS[doc.education_level] || doc.education_level}
+                            {doc.education_qualification ? ` · ${doc.education_qualification}` : ''}
+                          </div>
+                        )}
+                      </td>
                       <td>{isAttachedHere ? 'Attached to application' : 'Student profile doc'}</td>
                       <td><StatusBadge status={doc.verification_status?.toLowerCase()} /></td>
                       <td>
-                        <div className="table-actions" style={{ gap: '8px' }}>
+                        <div className="table-actions" style={{ gap: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            onClick={() => setPreviewDoc(doc)}
+                          >
+                            <Eye size={14} /> View
+                          </button>
                           <a
                             className="secondary-button compact-button"
                             href={getDocumentDownloadUrl(doc.id)}
@@ -652,48 +860,159 @@ export default function ApplicationDetailPage() {
         )}
 
         {canManageAttachments && (
-          <form
-            onSubmit={handleAttachDocument}
-            style={{
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              marginTop: '16px',
-              paddingTop: '14px',
-              borderTop: '1px solid #edf0f5',
-            }}
-          >
-            <select
-              className="toolbar-select"
-              style={{ flex: '1 1 260px' }}
-              value={selectedDocId}
-              onChange={(e) => setSelectedDocId(e.target.value)}
+          <>
+            <form
+              onSubmit={handleAttachDocument}
+              style={{
+                display: 'flex',
+                gap: '10px',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                marginTop: '16px',
+                paddingTop: '14px',
+                borderTop: '1px solid #edf0f5',
+              }}
             >
-              <option value="">
-                {unattachedAttachableDocs.length
-                  ? 'Choose a non-rejected student document to attach…'
-                  : 'No attachable student documents available'}
-              </option>
-              {unattachedAttachableDocs.map((doc) => (
-                <option key={doc.id} value={doc.id}>
-                  {doc.document_name} ({doc.document_category} · {doc.verification_status})
+              <select
+                className="toolbar-select"
+                style={{ flex: '1 1 260px' }}
+                value={selectedDocId}
+                onChange={(e) => setSelectedDocId(e.target.value)}
+              >
+                <option value="">
+                  {unattachedAttachableDocs.length
+                    ? 'Choose an existing student document to attach…'
+                    : 'No unattached student documents available'}
                 </option>
-              ))}
-            </select>
-            <button
-              className="primary-button"
-              disabled={!selectedDocId || attaching}
-              type="submit"
-            >
-              {attaching ? 'Attaching…' : 'Attach Document'}
-            </button>
-            <Link className="secondary-button" to="/documents">
-              Manage Documents
-            </Link>
-          </form>
+                {unattachedAttachableDocs.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.document_name} ({categoryLabel[doc.document_category] || doc.document_category}
+                    {doc.education_level ? ` - ${EDUCATION_LEVEL_LABELS[doc.education_level] || doc.education_level}` : ''}
+                    {' · '}{doc.verification_status})
+                  </option>
+                ))}
+              </select>
+              <button
+                className="primary-button"
+                disabled={!selectedDocId || attaching}
+                type="submit"
+              >
+                {attaching ? 'Attaching…' : 'Attach Existing Document'}
+              </button>
+              {canUploadDocuments && (
+                <>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => openQuickAddDocument('IDENTITY')}
+                  >
+                    <Plus size={14} /> Add &amp; Attach Identity
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => openQuickAddDocument('EDUCATION', educationReq.recommended_level || '')}
+                  >
+                    <Plus size={14} /> Add &amp; Attach Education
+                  </button>
+                </>
+              )}
+            </form>
+
+            {canUploadDocuments && showQuickUpload && (
+              <form
+                className="student-form"
+                noValidate
+                onSubmit={handleQuickUploadAndAttach}
+                style={{
+                  marginTop: '16px',
+                  paddingTop: '16px',
+                  borderTop: '1px solid #e2e8f0',
+                }}
+              >
+                <div className="panel-heading">
+                  <div>
+                    <h3>Upload &amp; Attach {categoryLabel[uploadCategory] || uploadCategory} Document</h3>
+                    <p className="muted-copy">
+                      Automatically attaches this document and saves its details directly to {application.application_number}.
+                    </p>
+                  </div>
+                </div>
+                <div className="form-grid">
+                  <label className="form-field" htmlFor="app-upload-category">
+                    <span>Category <b>*</b></span>
+                    <select
+                      id="app-upload-category"
+                      value={uploadCategory}
+                      onChange={(e) => {
+                        const nextCat = e.target.value
+                        setUploadCategory(nextCat)
+                        setUploadDetails(
+                          nextCat === 'EDUCATION' && educationReq.recommended_level
+                            ? { education_level: educationReq.recommended_level }
+                            : {},
+                        )
+                      }}
+                    >
+                      <option value="IDENTITY">Identity</option>
+                      <option value="EDUCATION">Education</option>
+                      <option value="ENGLISH_TEST">English Test</option>
+                      <option value="SUPPORTING">Supporting Documents</option>
+                    </select>
+                  </label>
+
+                  <DocumentDetailFieldsGrid
+                    category={uploadCategory}
+                    details={uploadDetails}
+                    idPrefix="app-detail"
+                    setDetails={setUploadDetails}
+                  />
+
+                  <label className="form-field" htmlFor="app-upload-name">
+                    <span>Document Name <b>*</b></span>
+                    <input
+                      id="app-upload-name"
+                      required
+                      placeholder="e.g. Passport or Undergraduate Transcript"
+                      value={uploadDocName}
+                      onChange={(e) => setUploadDocName(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="form-field" htmlFor="app-upload-file">
+                    <span>Document File (PDF, JPG, PNG · max 10 MB) <b>*</b></span>
+                    <input
+                      id="app-upload-file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      required
+                      type="file"
+                      onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                </div>
+                <div className="form-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => setShowQuickUpload(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button className="primary-button" disabled={uploadingDoc} type="submit">
+                    <Upload size={15} /> {uploadingDoc ? 'Uploading & Attaching…' : 'Upload & Attach to Application'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
         )}
       </section>
+
+      <DocumentPreviewModal
+        doc={previewDoc}
+        categoryName={previewDoc ? (categoryLabel[previewDoc.document_category] || previewDoc.document_category) : ''}
+        onClose={() => setPreviewDoc(null)}
+      />
     </div>
   )
 }

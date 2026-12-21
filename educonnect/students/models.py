@@ -246,6 +246,8 @@ class EducationRecord(models.Model):
     """
 
     class EducationLevel(models.TextChoices):
+        SSLC = "SSLC", "SSLC"
+        HIGHER_SECONDARY = "HIGHER_SECONDARY", "Higher Secondary"
         SECONDARY = "SECONDARY", "Secondary / High School"
         CERTIFICATE = "CERTIFICATE", "Certificate"
         DIPLOMA = "DIPLOMA", "Diploma"
@@ -262,7 +264,7 @@ class EducationRecord(models.Model):
     )
 
     education_level = models.CharField(
-        max_length=15,
+        max_length=25,
         choices=EducationLevel.choices,
     )
 
@@ -276,6 +278,8 @@ class EducationRecord(models.Model):
 
     # Common Education Details
     qualification_name = models.CharField(max_length=200, blank=True)
+    board_university = models.CharField(max_length=200, blank=True)
+    registration_number = models.CharField(max_length=100, blank=True)
     field_of_study = models.CharField(max_length=150, blank=True)
 
     start_date = models.DateField(null=True, blank=True)

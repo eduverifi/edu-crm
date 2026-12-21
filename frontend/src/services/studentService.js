@@ -30,6 +30,13 @@ export function updateStudent(id, data) {
   })
 }
 
+export function patchStudent(id, data) {
+  return apiRequest(`students/${encodeURIComponent(id)}/`, {
+    method: 'PATCH',
+    body: data,
+  })
+}
+
 export async function getRelatedStudentRecords(id) {
   const records = await Promise.all(
     Object.entries(relatedEndpoints).map(async ([key, endpoint]) => [

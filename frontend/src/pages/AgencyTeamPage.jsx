@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Copy, Eye, EyeOff } from 'lucide-react'
 import StatusBadge from '../components/StatusBadge'
-import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
 import { agencyService } from '../services/agencyService'
 
 export default function AgencyTeamPage() {
@@ -20,6 +21,8 @@ export default function AgencyTeamPage() {
   const [deactivatingId, setDeactivatingId] = useState(null)
   const [deactivationReason, setDeactivationReason] = useState('')
   const [updatingId, setUpdatingId] = useState(null)
+  const [showPassword, setShowPassword] = useState(false)
+  const [copiedCode, setCopiedCode] = useState(false)
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -116,16 +119,26 @@ export default function AgencyTeamPage() {
           </p>
         </div>
         {agencyInfo?.agency?.invite_code && (
-          <div className="feedback-card" style={{ padding: '10px 14px' }}>
-            <span>
-              Student Invite Code: <strong>{agencyInfo.agency.invite_code}</strong>
-            </span>
-          </div>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(agencyInfo.agency.invite_code)
+                setCopiedCode(true)
+                setTimeout(() => setCopiedCode(false), 2000)
+              } catch {
+                setCopiedCode(false)
+              }
+            }}
+          >
+            <Copy size={15} /> Invite Code: <strong>{agencyInfo.agency.invite_code}</strong> ({copiedCode ? 'Copied!' : 'Copy'})
+          </button>
         )}
       </section>
 
       {error && <div className="inline-error" role="alert">{error}</div>}
-      {notice && <div className="feedback-card" role="status"><span>{notice}</span></div>}
+      <SuccessBanner message={notice} onDismiss={() => setNotice('')} />
 
       <form className="panel student-form" noValidate onSubmit={handleCreateMember}>
         <div className="panel-heading">
@@ -156,15 +169,25 @@ export default function AgencyTeamPage() {
           </label>
           <label className="form-field" htmlFor="member-password">
             <span>Initial Password <b>*</b></span>
-            <input
-              id="member-password"
-              type="password"
-              minLength={8}
-              value={formState.user_password}
-              onChange={(e) => setFormState((prev) => ({ ...prev, user_password: e.target.value }))}
-              placeholder="Minimum 8 characters"
-              required
-            />
+            <div className="password-input-wrap">
+              <input
+                id="member-password"
+                type={showPassword ? 'text' : 'password'}
+                minLength={8}
+                value={formState.user_password}
+                onChange={(e) => setFormState((prev) => ({ ...prev, user_password: e.target.value }))}
+                placeholder="Minimum 8 characters"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </label>
         </div>
         <div className="form-actions">

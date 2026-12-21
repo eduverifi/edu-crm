@@ -140,7 +140,7 @@ export default function StudentProfilePage() {
       key: 'personal',
       label: '1. Personal Details',
       done: Boolean(checklist.profile),
-      to: isStudent ? '/profile/edit' : `/students/${student.id}/edit`,
+      to: isStudent ? '/profile/edit' : null,
       action: checklist.profile ? 'Edit details' : 'Complete details',
     },
     {
@@ -148,14 +148,14 @@ export default function StudentProfilePage() {
       label: '2. Identity Documents',
       done: hasIdentityDoc,
       to: '/documents?category=IDENTITY',
-      action: hasIdentityDoc ? 'View Identity docs' : 'Upload Identity',
+      action: isStudent ? (hasIdentityDoc ? 'View Identity docs' : 'Upload Identity') : 'View & verify Identity',
     },
     {
       key: 'education',
       label: '3. Education Details',
       done: hasEducationDoc,
       to: '/documents?category=EDUCATION',
-      action: hasEducationDoc ? 'View Education docs' : 'Upload Education',
+      action: isStudent ? (hasEducationDoc ? 'View Education docs' : 'Upload Education') : 'View & verify Education',
     },
   ]
 
@@ -175,10 +175,10 @@ export default function StudentProfilePage() {
             {student.country && <span><MapPin size={15} />{student.country}</span>}
           </div>
         </div>
-        {(isStudent || isAgency) && (
+        {isStudent && (
           <Link
             className="primary-button profile-edit"
-            to={isStudent ? '/profile/edit' : `/students/${student.id}/edit`}
+            to="/profile/edit"
           >
             <Edit3 size={16} /> Edit profile
           </Link>
@@ -206,7 +206,7 @@ export default function StudentProfilePage() {
                 <span style={{ color: item.done ? '#166534' : '#64748b', fontWeight: 600 }}>
                   {item.done ? 'Completed' : 'Required'}
                 </span>
-                {(isStudent || isAgency) && (
+                {(isStudent || isAgency) && item.to && (
                   <Link className="subtle-link" to={item.to}>
                     {item.action} →
                   </Link>
@@ -229,7 +229,7 @@ export default function StudentProfilePage() {
           </div>
           {(isStudent || isAgency) && (
             <Link className="secondary-button compact-button" to="/documents">
-              Manage documents
+              {isStudent ? 'Manage documents' : 'Review & verify documents'}
             </Link>
           )}
         </div>

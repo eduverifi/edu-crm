@@ -154,3 +154,95 @@ class ApplicationStatusHistory(models.Model):
 
     def __str__(self):
         return f"{self.application.application_number} - {self.new_status}"
+
+
+class ApplicationDocument(models.Model):
+    """Links a profile Document to an Application without duplicating the stored file."""
+
+    class VerificationStatus(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        VERIFIED = "VERIFIED", "Verified"
+        REJECTED = "REJECTED", "Rejected"
+
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.CASCADE,
+        related_name="application_documents",
+    )
+    document = models.ForeignKey(
+        "documents.Document",
+        on_delete=models.CASCADE,
+        related_name="application_attachments",
+    )
+    education_record = models.ForeignKey(
+        "students.EducationRecord",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="application_document_links",
+    )
+    category = models.CharField(max_length=30, blank=True, default="")
+    requirement_key = models.CharField(max_length=50, blank=True, default="")
+    verification_status = models.CharField(
+        max_length=10,
+        choices=VerificationStatus.choices,
+        default=VerificationStatus.PENDING,
+    )
+    review_comments = models.TextField(blank=True, default="")
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verified_application_documents",
+    )
+    verified_by_agency = models.ForeignKey(
+        "agencies.Agency",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="verified_application_documents",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["application", "document"],
+                name="uniq_app_document_attachment",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.application.application_number} -> {self.document.document_name}"
+
+
+class ApplicationEducationRecord(models.Model):
+    """Stores student EducationRecord selections linked to a specific Application."""
+
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.CASCADE,
+        related_name="selected_educations",
+    )
+    education_record = models.ForeignKey(
+        "students.EducationRecord",
+        on_delete=models.CASCADE,
+        related_name="application_selections",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["application", "education_record"],
+                name="uniq_app_education_record",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.application.application_number} -> {self.education_record_id}"

@@ -254,9 +254,53 @@ class StudentAPIPermissionTests(TestCase):
         self.assertEqual(norm_req.data["link"]["student"], self.other_student.id)
         self.assertEqual(norm_req.data["link"]["agency"], self.agency_org.id)
 
-        # Now agency can view and edit linked student's profile & records
+        # Now agency can view linked student's profile & records (read-only),
+        # while editing student details is restricted to the student.
         self.client.force_authenticate(self.agency)
         self.assertEqual(self.client.get(f"/api/students/{self.student.id}/").status_code, 200)
+        self.assertEqual(
+            self.client.patch(
+                f"/api/students/{self.student.id}/",
+                {"city": "Kochi"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.put(
+                f"/api/students/{self.student.id}/",
+                self._valid_full_profile_payload(),
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/english-tests/",
+                {"student": self.student.id, "english_test_type": "IELTS", "overall_score": "7.5"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/education/",
+                {"student": self.student.id, "education_level": "UNDERGRADUATE", "qualification_name": "BSc"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/identities/",
+                {"student": self.student.id, "document_type": "PASSPORT", "document_number": "P123"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        # Student themselves can edit their own profile and related records
+        self.client.force_authenticate(self.user)
         self.assertEqual(
             self.client.patch(
                 f"/api/students/{self.student.id}/",
@@ -332,9 +376,13 @@ class StudentAPIPermissionTests(TestCase):
             "has_taken_english_test": None,
         }
 
-    def test_full_profile_create_requires_mandatory_fields_and_formats(self):
-        self.client.force_authenticate(self.agency)
-        empty_res = self.client.post("/api/students/", {"first_name": "OnlyFirst"}, format="json")
+    def test_full_profile_edit_requires_mandatory_fields_and_formats(self):
+        self.client.force_authenticate(self.user)
+        empty_res = self.client.put(
+            f"/api/students/{self.student.id}/",
+            {"first_name": "OnlyFirst", "email_address": ""},
+            format="json",
+        )
         self.assertEqual(empty_res.status_code, 400)
         for required_field in (
             "last_name",
@@ -356,18 +404,26 @@ class StudentAPIPermissionTests(TestCase):
         bad_format_payload = self._valid_full_profile_payload()
         bad_format_payload["date_of_birth"] = "2099-01-01"
         bad_format_payload["mobile_number"] = "123"
-        bad_res = self.client.post("/api/students/", bad_format_payload, format="json")
+        bad_res = self.client.put(
+            f"/api/students/{self.student.id}/",
+            bad_format_payload,
+            format="json",
+        )
         self.assertEqual(bad_res.status_code, 400)
         self.assertIn("date_of_birth", bad_res.data)
         self.assertIn("mobile_number", bad_res.data)
 
     def test_full_profile_conditional_fields_and_edit_validation(self):
-        self.client.force_authenticate(self.agency)
+        self.client.force_authenticate(self.user)
 
         # Partial emergency contact triggers conditional required errors
         partial_emergency = self._valid_full_profile_payload()
         partial_emergency["emergency_contact_name"] = "Meera Menon"
-        em_res = self.client.post("/api/students/", partial_emergency, format="json")
+        em_res = self.client.put(
+            f"/api/students/{self.student.id}/",
+            partial_emergency,
+            format="json",
+        )
         self.assertEqual(em_res.status_code, 400)
         self.assertIn("emergency_contact_relationship", em_res.data)
         self.assertIn("emergency_contact_phone_number", em_res.data)
@@ -376,16 +432,24 @@ class StudentAPIPermissionTests(TestCase):
         intl_missing = self._valid_full_profile_payload()
         intl_missing["applicant_type"] = "INTERNATIONAL"
         intl_missing["citizenship_status"] = "Temporary Visa Holder"
-        intl_res = self.client.post("/api/students/", intl_missing, format="json")
+        intl_res = self.client.put(
+            f"/api/students/{self.student.id}/",
+            intl_missing,
+            format="json",
+        )
         self.assertEqual(intl_res.status_code, 400)
         self.assertIn("has_taken_english_test", intl_res.data)
         self.assertIn("current_visa_type", intl_res.data)
         self.assertIn("visa_expiry_date", intl_res.data)
 
-        # Valid create succeeds and marks profile checklist complete
+        # Valid PUT edit succeeds and marks profile checklist complete
         valid_payload = self._valid_full_profile_payload()
-        create_res = self.client.post("/api/students/", valid_payload, format="json")
-        self.assertEqual(create_res.status_code, 201)
+        create_res = self.client.put(
+            f"/api/students/{self.student.id}/",
+            valid_payload,
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 200)
         self.assertTrue(create_res.data["profile_checklist"]["profile"])
         student_id = create_res.data["id"]
 

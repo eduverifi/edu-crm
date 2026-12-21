@@ -6,12 +6,20 @@ const labels = {
   accepted: 'Accepted',
   rejected: 'Rejected',
   more_info: 'More information',
+  pending: 'Pending',
+  verified: 'Verified',
+  approved: 'Approved',
+  revoked: 'Revoked',
+  active: 'Active',
+  inactive: 'Inactive',
+  suspended: 'Suspended',
 }
 
 export default function StatusBadge({ status }) {
-  const value = status || 'unknown'
+  const value = String(status || 'unknown').toLowerCase()
   return (
     <span className={`status-badge status-${value}`}>
+      <span className="status-dot" aria-hidden="true" />
       {labels[value] || value.replaceAll('_', ' ')}
     </span>
   )

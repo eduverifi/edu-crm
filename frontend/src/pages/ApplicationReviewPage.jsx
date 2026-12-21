@@ -112,17 +112,28 @@ export default function ApplicationReviewPage() {
   const hasRejected = attachedDocs.some((doc) => doc.verification_status === 'REJECTED')
   const hasUnverified = attachedDocs.some((doc) => doc.verification_status !== 'VERIFIED')
   const requiresAgencyVerification = Boolean(application.student_has_linked_agency || role === 'AGENT')
+  const docRequirements = application.document_requirements || {}
+  const missingIdentity = !docRequirements.identity?.attached
+  const missingEducation = !docRequirements.education?.attached
   const docsReadyForSubmit =
-    attachedDocs.length > 0 && !hasRejected && (!requiresAgencyVerification || !hasUnverified)
+    attachedDocs.length > 0 &&
+    !hasRejected &&
+    !missingIdentity &&
+    !missingEducation &&
+    (!requiresAgencyVerification || !hasUnverified)
 
   const blockReason =
     attachedDocs.length === 0
-      ? 'Attach at least one document on the Application Details page before submitting.'
-      : hasRejected
-        ? 'Remove or replace REJECTED attached documents before submitting.'
-        : requiresAgencyVerification && hasUnverified
-          ? 'Because a linked agency is attached, all attached documents must be VERIFIED before submitting.'
-          : ''
+      ? 'Attach at least one Identity Document and matching Education Document on the Application Details page before submitting.'
+      : missingIdentity
+        ? 'Attach at least one Identity Document to this application before submitting.'
+        : missingEducation
+          ? `Attach a ${docRequirements.education?.required_label || 'course-matched'} Education document for this ${application.course_qualification_level || 'selected'} course before submitting.`
+          : hasRejected
+            ? 'Remove or replace REJECTED attached documents before submitting.'
+            : requiresAgencyVerification && hasUnverified
+              ? 'Because a linked agency is attached, all attached documents must be VERIFIED before submitting.'
+              : ''
 
   return (
     <div className="page-stack">

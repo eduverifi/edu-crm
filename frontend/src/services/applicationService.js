@@ -49,6 +49,14 @@ export function confirmSubmitApplication(id, remarks = '') {
   })
 }
 
+export async function getApplicationFormOptions(filters = {}) {
+  const params = new URLSearchParams()
+  if (filters.student) params.set('student', String(filters.student))
+  if (filters.education_level) params.set('education_level', String(filters.education_level))
+  const query = params.toString() ? `?${params.toString()}` : ''
+  return apiRequest(`applications/form-options/${query}`)
+}
+
 export async function getCatalogUniversities() {
   return normalizeList(await apiRequest('applications/catalog/universities/'))
 }

@@ -4,8 +4,12 @@ import json
 from django.db import transaction
 from rest_framework import serializers
 
-from educonnect.applications.models import Application
-from educonnect.students.models import Student
+from educonnect.applications.models import (
+    Application,
+    ApplicationDocument,
+    ApplicationEducationRecord,
+)
+from educonnect.students.models import EducationRecord, Student, StudentIdentity
 from educonnect.students.permissions import is_approved_linked_agency
 
 from educonnect.students.serializers import (
@@ -47,6 +51,20 @@ class DocumentSerializer(serializers.ModelSerializer):
         read_only=True,
         default="",
     )
+    identity_record = serializers.PrimaryKeyRelatedField(
+        queryset=StudentIdentity.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    education_record = serializers.PrimaryKeyRelatedField(
+        queryset=EducationRecord.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    identity_type = serializers.SerializerMethodField()
+    education_level = serializers.SerializerMethodField()
+    education_qualification = serializers.SerializerMethodField()
+    attached_application_ids = serializers.SerializerMethodField()
     download_url = serializers.SerializerMethodField()
 
     class Meta:
@@ -60,6 +78,12 @@ class DocumentSerializer(serializers.ModelSerializer):
             "application_status",
             "document_category",
             "document_name",
+            "identity_record",
+            "identity_type",
+            "education_record",
+            "education_level",
+            "education_qualification",
+            "attached_application_ids",
             "document_file",
             "original_filename",
             "download_url",
@@ -82,6 +106,9 @@ class DocumentSerializer(serializers.ModelSerializer):
             "application_number",
             "application_status",
             "original_filename",
+            "education_level",
+            "education_qualification",
+            "attached_application_ids",
             "download_url",
             "uploaded_at",
             "file_size",
@@ -105,6 +132,33 @@ class DocumentSerializer(serializers.ModelSerializer):
         if not obj.verified_by:
             return ""
         return (obj.verified_by.name or obj.verified_by.email or "").strip()
+
+    def get_identity_type(self, obj):
+        if obj.identity_record_id and obj.identity_record:
+            return obj.identity_record.document_type or ""
+        return ""
+
+    def get_education_level(self, obj):
+        if obj.education_record_id and obj.education_record:
+            return obj.education_record.education_level or ""
+        if obj.document_category == Document.DocumentCategory.SECONDARY_EDUCATION:
+            return "SECONDARY"
+        if obj.document_category == Document.DocumentCategory.TERTIARY_EDUCATION:
+            return "TERTIARY"
+        return ""
+
+    def get_education_qualification(self, obj):
+        if obj.education_record_id and obj.education_record:
+            return obj.education_record.qualification_name or ""
+        return ""
+
+    def get_attached_application_ids(self, obj):
+        ids = set()
+        if obj.application_id:
+            ids.add(obj.application_id)
+        for att in obj.application_attachments.all():
+            ids.add(att.application_id)
+        return sorted(ids)
 
     def get_download_url(self, obj):
         return f"/api/documents/{obj.pk}/download/"
@@ -153,6 +207,18 @@ class DocumentSerializer(serializers.ModelSerializer):
                 {"application": "Selected application does not belong to this student."},
             )
 
+        identity_record = attrs.get("identity_record", getattr(self.instance, "identity_record", None))
+        if identity_record and student and identity_record.student_id != student.id:
+            raise serializers.ValidationError(
+                {"identity_record": "Selected identity record does not belong to this student."},
+            )
+
+        education_record = attrs.get("education_record", getattr(self.instance, "education_record", None))
+        if education_record and student and education_record.student_id != student.id:
+            raise serializers.ValidationError(
+                {"education_record": "Selected education record does not belong to this student."},
+            )
+
         is_attaching = "application" in attrs and application is not None and application != current_application
         if is_attaching:
             if application.application_status not in EDITABLE_APPLICATION_STATUSES:
@@ -192,6 +258,18 @@ class DocumentSerializer(serializers.ModelSerializer):
 
         updated = super().update(instance, validated_data)
 
+        if new_file:
+            ApplicationDocument.objects.filter(
+                document=updated,
+                application__application_status__in=EDITABLE_APPLICATION_STATUSES,
+            ).update(
+                verification_status=ApplicationDocument.VerificationStatus.PENDING,
+                verified_by=None,
+                verified_by_agency=None,
+                verified_at=None,
+                review_comments="",
+            )
+
         if new_file and old_file and old_file.name != updated.document_file.name:
             old_file.storage.delete(old_file.name)
 
@@ -201,6 +279,27 @@ class DocumentSerializer(serializers.ModelSerializer):
 class DocumentAttachSerializer(serializers.Serializer):
     application = serializers.PrimaryKeyRelatedField(
         queryset=Application.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    detach_application = serializers.PrimaryKeyRelatedField(
+        queryset=Application.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    requirement_key = serializers.CharField(
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    identity_record = serializers.PrimaryKeyRelatedField(
+        queryset=StudentIdentity.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    education_record = serializers.PrimaryKeyRelatedField(
+        queryset=EducationRecord.objects.all(),
         required=False,
         allow_null=True,
     )
@@ -452,6 +551,22 @@ class DocumentUploadWithDetailsSerializer(serializers.ModelSerializer):
 
                 # Then save the document and uploaded file.
                 document.save()
+
+                if document.application_id is not None:
+                    ApplicationDocument.objects.get_or_create(
+                        application_id=document.application_id,
+                        document=document,
+                        defaults={
+                            "education_record": document.education_record,
+                            "category": document.document_category or "",
+                            "verification_status": document.verification_status,
+                        },
+                    )
+                    if document.education_record_id is not None:
+                        ApplicationEducationRecord.objects.get_or_create(
+                            application_id=document.application_id,
+                            education_record_id=document.education_record_id,
+                        )
 
         except Exception:
             uploaded_file = document.document_file

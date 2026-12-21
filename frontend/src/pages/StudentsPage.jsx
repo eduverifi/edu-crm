@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Edit3, Plus, Search, UserPlus } from 'lucide-react'
+import { ArrowUpRight, Copy, Plus, Search, UserCheck, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-import { EmptyState, ErrorState, LoadingState } from '../components/Feedback'
+import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
 import StatusBadge from '../components/StatusBadge'
 import { countryOptions } from '../constants/countries'
+import { useAuth } from '../context/useAuth'
 import { getAgencyLinks, onboardOrLinkStudent } from '../services/studentService'
 
 const emptyOnboardForm = {
@@ -19,11 +20,13 @@ const emptyOnboardForm = {
 }
 
 export default function StudentsPage() {
+  const { user } = useAuth()
   const [links, setLinks] = useState([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [copiedInvite, setCopiedInvite] = useState(false)
 
   const [showAddForm, setShowAddForm] = useState(false)
   const [form, setForm] = useState(emptyOnboardForm)
@@ -109,6 +112,24 @@ export default function StudentsPage() {
     })
   }, [links, search, statusFilter])
 
+  const approvedCount = links.filter((l) => l.status === 'APPROVED').length
+  const pendingCount = links.filter((l) => l.status === 'PENDING').length
+  const otherCount = links.length - approvedCount - pendingCount
+  const inviteUrl = user?.agency_invite_code
+    ? `${window.location.origin}/signup?code=${encodeURIComponent(user.agency_invite_code)}`
+    : ''
+
+  async function copyInviteUrl() {
+    if (!inviteUrl) return
+    try {
+      await navigator.clipboard.writeText(inviteUrl)
+      setCopiedInvite(true)
+      setTimeout(() => setCopiedInvite(false), 2000)
+    } catch {
+      setCopiedInvite(false)
+    }
+  }
+
   if (loading) return <LoadingState label="Loading your students…" />
   if (error) return <ErrorState message={error} onRetry={() => load()} />
 
@@ -122,25 +143,54 @@ export default function StudentsPage() {
             Add a new student or send a link request by email or passport number if they already have an account.
           </p>
         </div>
-        <button
-          className="primary-button"
-          type="button"
-          onClick={() => {
-            setShowAddForm((open) => !open)
-            setActionError('')
-          }}
-        >
-          <Plus size={17} /> {showAddForm ? 'Close Form' : 'Add or Link Student'}
-        </button>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          {inviteUrl && (
+            <button type="button" className="secondary-button" onClick={copyInviteUrl}>
+              <Copy size={16} /> {copiedInvite ? 'Invite Link Copied!' : `Invite Link (${user.agency_invite_code})`}
+            </button>
+          )}
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => {
+              setShowAddForm((open) => !open)
+              setActionError('')
+            }}
+          >
+            <Plus size={17} /> {showAddForm ? 'Close Form' : 'Add or Link Student'}
+          </button>
+        </div>
+      </section>
+
+      <section className="stat-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }} aria-label="Student link summary">
+        <article className="stat-card">
+          <div className="stat-icon"><UserCheck size={20} /></div>
+          <div className="stat-card-copy">
+            <span>Approved Students</span>
+            <strong>{approvedCount}</strong>
+            <small>Full dossier &amp; application access</small>
+          </div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-icon"><UserPlus size={20} /></div>
+          <div className="stat-card-copy">
+            <span>Pending Consent</span>
+            <strong>{pendingCount}</strong>
+            <small>Awaiting student approval</small>
+          </div>
+        </article>
+        <article className="stat-card">
+          <div className="stat-icon"><Users size={20} /></div>
+          <div className="stat-card-copy">
+            <span>Total Links</span>
+            <strong>{links.length}</strong>
+            <small>{otherCount} rejected or revoked</small>
+          </div>
+        </article>
       </section>
 
       {actionError && <div className="inline-error" role="alert">{actionError}</div>}
-      {actionSuccess && (
-        <div className="feedback-card" role="status">
-          <UserPlus size={18} />
-          <span>{actionSuccess}</span>
-        </div>
-      )}
+      <SuccessBanner message={actionSuccess} onDismiss={() => setActionSuccess('')} />
 
       {showAddForm && (
         <form className="panel student-form form-container" noValidate onSubmit={handleOnboardOrLink}>
@@ -329,9 +379,6 @@ export default function StudentsPage() {
                           <div className="table-actions">
                             <Link className="icon-link" title="View profile" to={`/students/${link.student}`}>
                               <ArrowUpRight size={17} />
-                            </Link>
-                            <Link className="icon-link" title="Edit student" to={`/students/${link.student}/edit`}>
-                              <Edit3 size={16} />
                             </Link>
                           </div>
                         ) : (

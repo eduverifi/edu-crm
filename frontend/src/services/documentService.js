@@ -37,10 +37,14 @@ export function deleteDocument(id) {
   })
 }
 
-export function attachDocumentToApplication(id, applicationId) {
+export function attachDocumentToApplication(id, applicationOrOptions) {
+  const body =
+    applicationOrOptions && typeof applicationOrOptions === 'object'
+      ? applicationOrOptions
+      : { application: applicationOrOptions || null }
   return apiRequest(`documents/${encodeURIComponent(id)}/attach/`, {
     method: 'POST',
-    body: { application: applicationId || null },
+    body,
   })
 }
 

@@ -5,12 +5,15 @@ from allauth.account.forms import LoginForm
 from allauth.account.utils import complete_signup
 from django.contrib.auth import logout
 from django.db import transaction
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest
+from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_POST
 
-from educonnect.agencies.models import Agency, AgencyMember, ensure_legacy_agency_membership
+from educonnect.agencies.models import Agency
+from educonnect.agencies.models import ensure_legacy_agency_membership
 from educonnect.universities.models import University
 
 from .forms import UserSignupForm
@@ -19,7 +22,7 @@ from .forms import UserSignupForm
 def _json_payload(request: HttpRequest) -> dict:
     try:
         payload = json.loads(request.body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         return {}
     return payload if isinstance(payload, dict) else {}
 
@@ -70,7 +73,10 @@ def auth_session(request: HttpRequest) -> JsonResponse:
 def auth_login(request: HttpRequest) -> JsonResponse:
     payload = _json_payload(request)
     form = LoginForm(
-        data={"login": payload.get("email", ""), "password": payload.get("password", "")},
+        data={
+            "login": payload.get("email", ""),
+            "password": payload.get("password", ""),
+        },
         request=request,
     )
     if not form.is_valid():
@@ -95,12 +101,20 @@ def auth_login(request: HttpRequest) -> JsonResponse:
         if not uni or uni.status != University.Status.ACTIVE:
             logout(request)
             return JsonResponse(
-                {"detail": "University account is pending or suspended. Contact Admin."},
+                {
+                    "detail": (
+                        "University account is pending or suspended. Contact Admin."
+                    ),
+                },
                 status=403,
             )
     elif user.role == user.Role.AGENT:
         membership = ensure_legacy_agency_membership(user)
-        if not membership or not membership.is_active or membership.agency.status != Agency.Status.ACTIVE:
+        if (
+            not membership
+            or not membership.is_active
+            or membership.agency.status != Agency.Status.ACTIVE
+        ):
             logout(request)
             return JsonResponse(
                 {"detail": "Agency account is suspended or member access is inactive."},

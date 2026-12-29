@@ -10,6 +10,7 @@ from educonnect.students.models import Student
 from educonnect.users.models import User
 
 pytestmark = pytest.mark.django_db
+TEST_PASSWORD = "Strong-test-password-938!"  # noqa: S105
 
 
 class TestAuthApi:
@@ -24,7 +25,7 @@ class TestAuthApi:
             reverse(url_name),
             data=payload,
             content_type="application/json",
-            HTTP_X_CSRFTOKEN=self.csrf_token,
+            headers={"x-csrftoken": self.csrf_token},
         )
 
     def test_signup_creates_student_profile_without_verification_email(self):
@@ -80,7 +81,7 @@ class TestAuthApi:
     def test_unverified_user_can_login(self):
         user = User.objects.create_user(
             email="asha@example.com",
-            password="Strong-test-password-938!",
+            password=TEST_PASSWORD,
         )
         EmailAddress.objects.create(
             user=user,
@@ -91,7 +92,7 @@ class TestAuthApi:
 
         response = self.post_json(
             "auth-login",
-            {"email": user.email, "password": "Strong-test-password-938!"},
+            {"email": user.email, "password": TEST_PASSWORD},
         )
 
         assert response.status_code == HTTPStatus.OK
@@ -100,7 +101,7 @@ class TestAuthApi:
     def test_login_rejects_invalid_password(self):
         user = User.objects.create_user(
             email="asha@example.com",
-            password="Strong-test-password-938!",
+            password=TEST_PASSWORD,
         )
         EmailAddress.objects.create(
             user=user,
@@ -120,7 +121,7 @@ class TestAuthApi:
     def test_verified_user_can_login_get_session_and_logout(self):
         user = User.objects.create_user(
             email="asha@example.com",
-            password="Strong-test-password-938!",
+            password=TEST_PASSWORD,
             role=User.Role.STUDENT,
             name="Asha Sharma",
         )
@@ -133,7 +134,7 @@ class TestAuthApi:
 
         login_response = self.post_json(
             "auth-login",
-            {"email": user.email, "password": "Strong-test-password-938!"},
+            {"email": user.email, "password": TEST_PASSWORD},
         )
         assert login_response.status_code == HTTPStatus.OK
 

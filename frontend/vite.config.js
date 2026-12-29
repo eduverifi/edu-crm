@@ -21,5 +21,8 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy,
     },
+    preview: {
+      proxy,
+    },
   }
 })

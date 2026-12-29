@@ -1,10 +1,8 @@
 from django.urls import path
 
-from .views import (
-    CourseListCreateAPIView,
-    CourseDetailAPIView,
-    CourseToggleStatusAPIView,
-)
+from .views import CourseDetailAPIView
+from .views import CourseListCreateAPIView
+from .views import CourseToggleStatusAPIView
 
 app_name = "courses"
 

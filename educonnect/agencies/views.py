@@ -1,12 +1,17 @@
 from django.utils import timezone
-from rest_framework import status, viewsets
+from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import BasePermission
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import AgencyMember, get_active_membership
-from .serializers import AgencyMemberSerializer, AgencySerializer
+from .models import AgencyMember
+from .models import get_active_membership
+from .serializers import AgencyMemberSerializer
+from .serializers import AgencySerializer
+
+MIN_DEACTIVATION_REASON_LENGTH = 5
 
 
 class IsActiveAgencyOwner(BasePermission):
@@ -60,24 +65,39 @@ class AgencyMemberViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         instance = serializer.instance
-        if instance.user_id == self.request.user.id and not serializer.validated_data.get(
-            "is_active",
-            instance.is_active,
+        if (
+            instance.user_id == self.request.user.id
+            and not serializer.validated_data.get(
+                "is_active",
+                instance.is_active,
+            )
         ):
-            raise ValidationError({"is_active": "You cannot deactivate your own owner account."})
-        if instance.role == AgencyMember.Role.OWNER and not serializer.validated_data.get(
-            "is_active",
-            instance.is_active,
+            raise ValidationError(
+                {"is_active": "You cannot deactivate your own owner account."},
+            )
+        if (
+            instance.role == AgencyMember.Role.OWNER
+            and not serializer.validated_data.get(
+                "is_active",
+                instance.is_active,
+            )
         ):
-            raise ValidationError({"is_active": "Owner accounts must be managed by Platform Admin."})
+            raise ValidationError(
+                {"is_active": "Owner accounts must be managed by Platform Admin."},
+            )
 
         next_active = serializer.validated_data.get("is_active", instance.is_active)
         extra_fields = {}
         if not next_active and instance.is_active:
             reason = str(self.request.data.get("reason") or "").strip()
-            if len(reason) < 5:
+            if len(reason) < MIN_DEACTIVATION_REASON_LENGTH:
                 raise ValidationError(
-                    {"reason": "Please provide a reason (at least 5 characters) to deactivate an agent."},
+                    {
+                        "reason": (
+                            "Please provide a reason (at least 5 characters) "
+                            "to deactivate an agent."
+                        ),
+                    },
                 )
             extra_fields["deactivation_reason"] = reason
             extra_fields["deactivated_at"] = timezone.now()

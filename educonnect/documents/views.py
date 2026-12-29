@@ -1,5 +1,5 @@
 import mimetypes
-import os
+from pathlib import Path
 
 from django.db.models import Q
 from django.http import FileResponse
@@ -7,9 +7,11 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from rest_framework import generics, status
+from rest_framework import generics
+from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,18 +23,14 @@ from educonnect.students.permissions import IsStudent
 from educonnect.universities.models import University
 
 from .models import Document
-from .permissions import (
-    IsAgencyVerifier,
-    IsDocumentAuthorized,
-    IsStudentOrApprovedAgency,
-)
-from .serializers import (
-    EDITABLE_APPLICATION_STATUSES,
-    DocumentAttachSerializer,
-    DocumentSerializer,
-    DocumentUploadWithDetailsSerializer,
-    DocumentVerificationSerializer,
-)
+from .permissions import IsAgencyVerifier
+from .permissions import IsDocumentAuthorized
+from .permissions import IsStudentOrApprovedAgency
+from .serializers import EDITABLE_APPLICATION_STATUSES
+from .serializers import DocumentAttachSerializer
+from .serializers import DocumentSerializer
+from .serializers import DocumentUploadWithDetailsSerializer
+from .serializers import DocumentVerificationSerializer
 
 
 def get_documents_for_user(user):
@@ -40,7 +38,7 @@ def get_documents_for_user(user):
     Return documents according to the logged-in user's role:
     - STUDENT: only documents belonging to their Student profile
     - AGENT: only documents belonging to APPROVED linked students
-    - UNIVERSITY: only documents attached to visible applications for their active university
+    - UNIVERSITY: only documents attached to visible applications for their university
     - ADMIN / others: none
     """
     queryset = Document.objects.select_related(
@@ -90,7 +88,7 @@ def get_documents_for_user(user):
 
 
 class DocumentListCreateAPIView(generics.ListCreateAPIView):
-    """List authorized documents (with optional student/application filters) or upload a new document."""
+    """List authorized documents or upload a new document."""
 
     serializer_class = DocumentSerializer
     permission_classes = [IsAuthenticated, IsDocumentAuthorized]
@@ -148,7 +146,8 @@ class DocumentDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     def _has_locked_application(self, instance):
         if (
             instance.application_id is not None
-            and instance.application.application_status not in EDITABLE_APPLICATION_STATUSES
+            and instance.application.application_status
+            not in EDITABLE_APPLICATION_STATUSES
         ):
             return True
         return instance.application_attachments.exclude(
@@ -161,8 +160,8 @@ class DocumentDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
             raise ValidationError(
                 {
                     "detail": (
-                        "Documents attached to a submitted, under_review, accepted, or rejected "
-                        "application cannot be modified or replaced."
+                        "Documents attached to a submitted, under_review, accepted, "
+                        "or rejected application cannot be modified or replaced."
                     ),
                 },
             )
@@ -173,8 +172,8 @@ class DocumentDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
             raise ValidationError(
                 {
                     "detail": (
-                        "Documents attached to a submitted, under_review, accepted, or rejected "
-                        "application cannot be deleted."
+                        "Documents attached to a submitted, under_review, accepted, "
+                        "or rejected application cannot be deleted."
                     ),
                 },
             )
@@ -192,14 +191,25 @@ class DocumentDownloadAPIView(APIView):
 
     def get(self, request, pk):
         document = get_object_or_404(get_documents_for_user(request.user), pk=pk)
-        if not document.document_file or not document.document_file.storage.exists(document.document_file.name):
+        if not document.document_file or not document.document_file.storage.exists(
+            document.document_file.name,
+        ):
             return Response(
                 {"detail": "Stored document file was not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        filename = document.original_filename or os.path.basename(document.document_file.name)
-        inline = str(request.query_params.get("inline", "")).lower() in ("1", "true", "yes")
+        filename = (
+            document.original_filename
+            or Path(
+                document.document_file.name,
+            ).name
+        )
+        inline = str(request.query_params.get("inline", "")).lower() in (
+            "1",
+            "true",
+            "yes",
+        )
         guessed_type, _ = mimetypes.guess_type(filename)
         return FileResponse(
             document.document_file.open("rb"),
@@ -214,9 +224,95 @@ class DocumentAttachAPIView(APIView):
 
     permission_classes = [IsAuthenticated, IsStudentOrApprovedAgency]
 
+    def _detach_document(self, document, detach_application):
+        target_detach = detach_application or document.application
+        if (
+            target_detach is not None
+            and target_detach.application_status not in EDITABLE_APPLICATION_STATUSES
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "Cannot detach or move a document from a submitted, "
+                        "under_review, accepted, or rejected application."
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target_detach is not None:
+            ApplicationDocument.objects.filter(
+                application=target_detach,
+                document=document,
+            ).delete()
+            if document.application_id == target_detach.id:
+                next_link = document.application_attachments.select_related(
+                    "application",
+                ).first()
+                document.application = next_link.application if next_link else None
+                document.save(update_fields=["application", "updated_at"])
+        else:
+            ApplicationDocument.objects.filter(document=document).delete()
+            document.application = None
+            document.save(update_fields=["application", "updated_at"])
+        return Response(DocumentSerializer(document).data, status=status.HTTP_200_OK)
+
+    def _validate_attach_target(self, request, document, application, education_record):
+        error_detail = None
+        if (
+            request.user.role == "STUDENT"
+            and application.student.user_id != request.user.id
+        ):
+            error_detail = "You can only attach documents to your own application."
+        elif request.user.role == "AGENT":
+            agency = get_user_agency(request.user)
+            if (
+                not agency
+                or not application.student.agency_links.filter(
+                    agency=agency,
+                    status=StudentAgencyLink.Status.APPROVED,
+                ).exists()
+            ):
+                error_detail = (
+                    "You can only attach documents to approved linked students' "
+                    "applications."
+                )
+
+        if error_detail is None and (
+            application.application_status not in EDITABLE_APPLICATION_STATUSES
+        ):
+            error_detail = (
+                "Documents can only be attached to applications in "
+                "draft, ready, or more_info status."
+            )
+        elif error_detail is None and (
+            document.verification_status == Document.VerificationStatus.REJECTED
+        ):
+            error_detail = (
+                "Rejected documents cannot be attached. "
+                "Replace and verify the file first."
+            )
+        elif error_detail is None and (
+            document.student_id and application.student_id != document.student_id
+        ):
+            error_detail = "Cannot attach a document to another student's application."
+        elif error_detail is None and (
+            education_record and education_record.student_id != application.student_id
+        ):
+            error_detail = "Education record does not belong to this student."
+
+        if error_detail:
+            return Response(
+                {"detail": error_detail},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return None
+
     def post(self, request, pk):
         document = get_object_or_404(
-            get_documents_for_user(request.user).select_related("application", "education_record"),
+            get_documents_for_user(request.user).select_related(
+                "application",
+                "education_record",
+            ),
             pk=pk,
         )
 
@@ -226,78 +322,22 @@ class DocumentAttachAPIView(APIView):
         application = serializer.validated_data.get("application")
         detach_application = serializer.validated_data.get("detach_application")
         requirement_key = serializer.validated_data.get("requirement_key", "")
-        education_record = serializer.validated_data.get("education_record") or document.education_record
+        education_record = (
+            serializer.validated_data.get("education_record")
+            or document.education_record
+        )
 
         if application is None:
-            target_detach = detach_application or document.application
-            if (
-                target_detach is not None
-                and target_detach.application_status not in EDITABLE_APPLICATION_STATUSES
-            ):
-                return Response(
-                    {
-                        "detail": (
-                            "Cannot detach or move a document from a submitted, under_review, "
-                            "accepted, or rejected application."
-                        ),
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if target_detach is not None:
-                ApplicationDocument.objects.filter(
-                    application=target_detach,
-                    document=document,
-                ).delete()
-                if document.application_id == target_detach.id:
-                    next_link = document.application_attachments.select_related("application").first()
-                    document.application = next_link.application if next_link else None
-                    document.save(update_fields=["application", "updated_at"])
-            else:
-                ApplicationDocument.objects.filter(document=document).delete()
-                document.application = None
-                document.save(update_fields=["application", "updated_at"])
-            return Response(DocumentSerializer(document).data, status=status.HTTP_200_OK)
+            return self._detach_document(document, detach_application)
 
-        if request.user.role == "STUDENT" and application.student.user_id != request.user.id:
-            return Response(
-                {"detail": "You can only attach documents to your own application."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if request.user.role == "AGENT":
-            agency = get_user_agency(request.user)
-            if not agency or not application.student.agency_links.filter(
-                agency=agency,
-                status=StudentAgencyLink.Status.APPROVED,
-            ).exists():
-                return Response(
-                    {"detail": "You can only attach documents to approved linked students' applications."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-        if application.application_status not in EDITABLE_APPLICATION_STATUSES:
-            return Response(
-                {
-                    "detail": (
-                        "Documents can only be attached to applications in "
-                        "draft, ready, or more_info status."
-                    ),
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if document.verification_status == Document.VerificationStatus.REJECTED:
-            return Response(
-                {"detail": "Rejected documents cannot be attached. Replace and verify the file first."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if document.student_id and application.student_id != document.student_id:
-            return Response(
-                {"detail": "Cannot attach a document to another student's application."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if education_record and education_record.student_id != application.student_id:
-            return Response(
-                {"detail": "Education record does not belong to this student."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        error_response = self._validate_attach_target(
+            request,
+            document,
+            application,
+            education_record,
+        )
+        if error_response is not None:
+            return error_response
 
         if not document.student_id:
             document.student = application.student
@@ -321,7 +361,9 @@ class DocumentAttachAPIView(APIView):
             attachment.education_record = education_record
             if requirement_key:
                 attachment.requirement_key = requirement_key
-            attachment.save(update_fields=["education_record", "requirement_key", "updated_at"])
+            attachment.save(
+                update_fields=["education_record", "requirement_key", "updated_at"],
+            )
 
         if document.application_id is None:
             document.application = application
@@ -342,7 +384,8 @@ class DocumentVerificationAPIView(APIView):
         )
         has_locked_attachment = (
             document.application_id is not None
-            and document.application.application_status not in EDITABLE_APPLICATION_STATUSES
+            and document.application.application_status
+            not in EDITABLE_APPLICATION_STATUSES
         ) or document.application_attachments.exclude(
             application__application_status__in=EDITABLE_APPLICATION_STATUSES,
         ).exists()
@@ -350,8 +393,9 @@ class DocumentVerificationAPIView(APIView):
             return Response(
                 {
                     "detail": (
-                        "Cannot change verification status while the document is attached to a "
-                        "submitted, under_review, accepted, or rejected application."
+                        "Cannot change verification status while the document is "
+                        "attached to a submitted, under_review, accepted, or "
+                        "rejected application."
                     ),
                 },
                 status=status.HTTP_400_BAD_REQUEST,

@@ -1,0 +1,86 @@
+$kind: http-request
+description: |
+  Requires the **Application data API** to be enabled for your organisation.
+
+  If the student is Eduverified, returns their profile and every document
+  that has a released, unexpired verification report, with the verified
+  values and a short-lived link to each report PDF. Documents still under
+  review, rejected or expired are left out.
+
+  If the student is not Eduverified (or the ABIN and date of birth do not
+  match), returns `eduverified: false` with no data, exactly like
+  `POST /verification-checks`.
+
+  Charged: 1 credit when `eduverified` is `true`. Fetching the same pull
+  again and downloading its reports is free.
+url: "{{baseUrl}}/application-pulls"
+method: POST
+headers:
+  - key: Idempotency-Key
+    value: string
+    disabled: false
+    description: |
+      A unique value (for example a UUID) for this request. If you retry with
+      the same key within 24 hours, you get the original response and are not
+      charged again. Reusing a key with a different body returns 409.
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      }
+  - key: X-Request-Id
+    value: string
+    disabled: false
+    description: Optional id of your own, echoed back and kept in our logs for support.
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "abin": "ABIN00000012",
+      "date_of_birth": "1998-04-23"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "abin": {
+          "type": "string",
+          "pattern": "^[Aa][Bb][Ii][Nn][0-9]{8}$",
+          "example": "ABIN00000012",
+          "description": "The student's ABIN number, as shown on their EduVerifi report. Not case-sensitive."
+        },
+        "date_of_birth": {
+          "type": "string",
+          "example": "1998-04-23",
+          "description": "The student's date of birth, `YYYY-MM-DD`.",
+          "format": "date"
+        }
+      },
+      "required": [
+        "abin",
+        "date_of_birth"
+      ],
+      "additionalProperties": false
+    }
+settings: {}
+examples: ./.resources/Pull a verified student's application data.resources/examples
+order: 1000

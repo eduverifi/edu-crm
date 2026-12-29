@@ -5,7 +5,8 @@ from rest_framework import serializers
 
 from educonnect.users.models import User
 
-from .models import Agency, AgencyMember
+from .models import Agency
+from .models import AgencyMember
 
 
 class AgencySerializer(serializers.ModelSerializer):
@@ -71,27 +72,31 @@ class AgencyMemberSerializer(serializers.ModelSerializer):
     def validate_user_name(self, value):
         cleaned = (value or "").strip()
         if not cleaned:
-            raise serializers.ValidationError("Full name is required.")
+            msg = "Full name is required."
+            raise serializers.ValidationError(msg)
         return cleaned
 
     def validate_user_email(self, value):
         normalized = User.objects.normalize_email(value.strip())
         if User.objects.filter(email__iexact=normalized).exists():
-            raise serializers.ValidationError("An account with this email already exists.")
+            msg = "An account with this email already exists."
+            raise serializers.ValidationError(msg)
         return normalized
 
     def validate_user_password(self, value):
         try:
             validate_password(value)
         except DjangoValidationError as error:
-            raise serializers.ValidationError(error.messages)
+            raise serializers.ValidationError(error.messages) from error
         return value
 
     def validate(self, attrs):
         if self.instance is None:
             for field in ("user_name", "user_email", "user_password"):
                 if not str(attrs.get(field) or "").strip():
-                    raise serializers.ValidationError({field: "This field is required."})
+                    raise serializers.ValidationError(
+                        {field: "This field is required."},
+                    )
         return attrs
 
     @transaction.atomic

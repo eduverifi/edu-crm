@@ -1,12 +1,10 @@
-
 from django.contrib import admin
-from .models import (
-    Student,
-    StudentIdentity,
-    EnglishTest,
-    EducationRecord,
-    WorkExperience,
-)
+
+from .models import EducationRecord
+from .models import EnglishTest
+from .models import Student
+from .models import StudentIdentity
+from .models import WorkExperience
 
 
 @admin.register(Student)

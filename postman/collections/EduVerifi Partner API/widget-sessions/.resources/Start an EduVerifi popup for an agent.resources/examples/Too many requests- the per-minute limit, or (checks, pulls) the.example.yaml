@@ -1,0 +1,86 @@
+$kind: http-example
+name: "Too many requests: the per-minute limit, or (checks, pulls) the key's limit of lookups with no Eduverified match in 24 hours, shown in `details.unmatched_lookups_per_day`. Wait for the number of seconds in `Retry-After`."
+request:
+  url: "{{baseUrl}}/widget-sessions"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  body:
+    type: json
+    content: |-
+      {
+        "origin": "https://crm.example-agency.com",
+        "reference": "APP-2026-0042"
+      }
+response:
+  statusCode: 429
+  statusText: Too Many Requests
+  headers:
+    - key: Content-Type
+      value: application/json
+    - key: Retry-After
+      value: "8949"
+      disabled: false
+      description: Seconds to wait before retrying.
+      $type: integer
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests. Try again shortly.",
+          "request_id": "req_…"
+        }
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_json",
+                  "invalid_api_key",
+                  "insufficient_credits",
+                  "api_not_enabled",
+                  "organisation_inactive",
+                  "not_found",
+                  "idempotency_conflict",
+                  "validation_error",
+                  "rate_limited",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "description": "Extra information, e.g. which fields failed validation."
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+order: 5000

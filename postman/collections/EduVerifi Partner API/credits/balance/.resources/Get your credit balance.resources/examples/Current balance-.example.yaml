@@ -1,0 +1,55 @@
+$kind: http-example
+name: Current balance.
+request:
+  url: "{{baseUrl}}/credits/balance"
+  method: GET
+  headers:
+    - key: Accept
+      value: application/json
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "request_id": "req_9e8d7c6b5a4f43e2d1c0b9a8f7e6d5c4",
+        "balance": "142.0000",
+        "currency": "USD",
+        "credit_usd_rate": "1.00"
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string",
+            "description": "Decimal as a string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "credit_usd_rate": {
+            "type": "string",
+            "description": "USD value of one credit."
+          }
+        },
+        "required": [
+          "request_id",
+          "balance",
+          "currency",
+          "credit_usd_rate"
+        ]
+      }
+order: 1000

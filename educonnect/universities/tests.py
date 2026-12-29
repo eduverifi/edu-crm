@@ -143,9 +143,7 @@ def test_university_can_update_all_sections_without_changing_login_credentials()
     # Existing login credentials still work and official_email cannot be used to log in
     web_client = Client()
     assert web_client.login(username=login_email, password=secret) is True
-    assert (
-        web_client.login(username="info@apex.example.edu", password=secret) is False
-    )
+    assert web_client.login(username="info@apex.example.edu", password=secret) is False
 
 
 def test_university_media_and_document_uploads_and_removals(tmp_path):

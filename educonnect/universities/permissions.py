@@ -12,10 +12,7 @@ class IsAdminUser(BasePermission):
         return (
             request.user
             and request.user.is_authenticated
-            and (
-                request.user.role == "ADMIN"
-                or request.user.is_superuser
-            )
+            and (request.user.role == "ADMIN" or request.user.is_superuser)
         )
 
 

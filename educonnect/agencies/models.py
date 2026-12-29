@@ -2,7 +2,9 @@ import re
 import secrets
 
 from django.conf import settings
-from django.db import models, transaction
+from django.contrib.auth import get_user_model
+from django.db import models
+from django.db import transaction
 
 INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -49,6 +51,9 @@ class Agency(models.Model):
         ordering = ["-created_at"]
         verbose_name_plural = "Agencies"
 
+    def __str__(self):
+        return self.name
+
     def save(self, *args, **kwargs):
         if self.invite_code:
             self.invite_code = normalize_invite_code(self.invite_code)
@@ -58,9 +63,6 @@ class Agency(models.Model):
                 candidate = generate_agency_invite_code()
             self.invite_code = candidate
         super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.name
 
 
 class AgencyMember(models.Model):
@@ -111,14 +113,18 @@ def ensure_legacy_agency_membership(user):
     created before the Agency schema existed, without bypassing suspended or
     deactivated accounts that already have an AgencyMember record.
     """
-    if not (user and getattr(user, "pk", None) and getattr(user, "role", None) == "AGENT"):
+    if not (
+        user and getattr(user, "pk", None) and getattr(user, "role", None) == "AGENT"
+    ):
         return None
     existing = AgencyMember.objects.select_related("agency").filter(user=user).first()
     if existing:
         return existing
 
     with transaction.atomic():
-        existing = AgencyMember.objects.select_related("agency").filter(user=user).first()
+        existing = (
+            AgencyMember.objects.select_related("agency").filter(user=user).first()
+        )
         if existing:
             return existing
         agency_name = (user.name or user.email or f"Agency #{user.pk}").strip()
@@ -141,19 +147,26 @@ def ensure_legacy_agency_membership(user):
 
 def sync_legacy_agency_users():
     """Backfill Agency + OWNER records for any legacy AGENT users missing membership."""
-    from educonnect.users.models import User
+    user_model = get_user_model()
 
-    legacy_users = User.objects.filter(role="AGENT", agency_membership__isnull=True)
+    legacy_users = user_model.objects.filter(
+        role="AGENT",
+        agency_membership__isnull=True,
+    )
     for legacy_user in legacy_users:
         ensure_legacy_agency_membership(legacy_user)
 
 
 def get_active_membership(user):
-    """Return active AgencyMember for an authenticated AGENT belonging to an ACTIVE Agency."""
+    """Return active AgencyMember for an authenticated AGENT in an ACTIVE Agency."""
     if not (user and user.is_authenticated and user.role == "AGENT"):
         return None
     membership = ensure_legacy_agency_membership(user)
-    if not membership or not membership.is_active or membership.agency.status != Agency.Status.ACTIVE:
+    if (
+        not membership
+        or not membership.is_active
+        or membership.agency.status != Agency.Status.ACTIVE
+    ):
         return None
     return membership
 

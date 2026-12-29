@@ -1,0 +1,64 @@
+$kind: http-request
+description: |
+  Requires the **Verify API** to be enabled for your organisation.
+
+  Returns `eduverified: true` only when the student's profile has been
+  verified by an EduVerifi case officer and at least one photo ID document
+  has a released, unexpired verification report. Photo ID documents:
+  `passport`, `aadhaar`, `pan`, `indian_driving_license`,
+  `australian_passport`, `foreign_passport`, `driving_license`.
+
+  Every other case (unknown ABIN, date of birth does not match, verification
+  in progress, rejected or expired) returns the **same** response with
+  `eduverified: false`. This protects students: the API never reveals whether
+  a person has an EduVerifi account.
+
+  Charged: 1 credit when `eduverified` is `true`. Free otherwise.
+url: "{{baseUrl}}/verification-checks"
+method: POST
+headers:
+  - key: Idempotency-Key
+    value: string
+    disabled: false
+    description: |
+      A unique value (for example a UUID) for this request. If you retry with
+      the same key within 24 hours, you get the original response and are not
+      charged again. Reusing a key with a different body returns 409.
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      }
+  - key: X-Request-Id
+    value: string
+    disabled: false
+    description: Optional id of your own, echoed back and kept in our logs for support.
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: formdata
+  content: []
+auth:
+  type: apikey
+  credentials:
+    key: evk_live_hJ9LmIXZtWKHOS6j7_E-YJpXeDt34dHEzwAIl09B4Q4
+settings: {}
+examples: ./.resources/Check whether a student is Eduverified.resources/examples
+order: 1000

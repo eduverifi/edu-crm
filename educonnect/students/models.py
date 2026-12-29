@@ -1,4 +1,3 @@
-
 import re
 
 from django.conf import settings
@@ -7,7 +6,7 @@ from django.db.models.functions import Lower
 
 
 def normalize_identity_number(value: str) -> str:
-    """Normalize passport/identity numbers (uppercase, no whitespace) for duplicate detection."""
+    """Normalize passport/identity numbers (uppercase, no whitespace) for matching."""
     return re.sub(r"\s+", "", (value or "")).upper()
 
 
@@ -161,7 +160,7 @@ class StudentIdentity(models.Model):
             models.UniqueConstraint(
                 fields=["student"],
                 condition=models.Q(
-                    is_primary_identity_document=True
+                    is_primary_identity_document=True,
                 ),
                 name="uniq_primary_identity_per_student",
             ),
@@ -173,14 +172,14 @@ class StudentIdentity(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return f"{self.document_type} - {self.student}"
+
     def save(self, *args, **kwargs):
         self.document_type = (self.document_type or "").strip().upper()
         self.issuing_country = (self.issuing_country or "").strip()
         self.document_number = normalize_identity_number(self.document_number)
         super().save(*args, **kwargs)
-
-    def __str__(self):
-        return f"{self.document_type} - {self.student}"
 
 
 class EnglishTest(models.Model):

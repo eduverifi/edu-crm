@@ -1,0 +1,1397 @@
+openapi: 3.1.0
+info:
+  title: EduVerifi Partner API
+  version: 1.0.0-draft
+  summary: Check whether a student is Eduverified and pull their verified application
+    data.
+  description: "**Version 1 (draft for review, December 2026). Not live yet.**\n\n\
+    The EduVerifi Partner API lets your CRM work with students who have verified their\
+    \ identity and documents with EduVerifi.\n\n| | Who it is for | What it answers\
+    \ |\n|---|---|---|\n| **API 1: Verify** | Universities and institutions | \"Is\
+    \ this student Eduverified?\" Yes or no, with dates. |\n| **API 2: Application\
+    \ data** | Education agents | \"Fill in my application for this student.\" Returns\
+    \ the verified profile, the verified document details and the verification report\
+    \ PDFs. |\n| **Widget** | Agents using API 2 | A ready-made EduVerifi popup for\
+    \ your CRM: the agent enters the student's ABIN and date of birth, checks the\
+    \ student, and clicks **Pull**. |\n\nThe full technical reference is in `openapi.yaml`.\
+    \ Import it into Postman, Insomnia or Swagger, or use it to generate a client.\n\
+    \n---\n\n## 1. Key terms\n\n- **ABIN**: the student's EduVerifi number, for example\
+    \ `ABIN00000012`. It is printed on every EduVerifi report and shown in the student's\
+    \ dashboard. Students give it to you along with their date of birth.\n- **Eduverified**:\
+    \ an EduVerifi case officer has checked the student's name, date of birth, photo\
+    \ and at least one photo ID document, and that ID document has a valid (released,\
+    \ unexpired) verification report. Photo ID documents are: Indian passport, Aadhaar,\
+    \ PAN, Indian driving licence, Australian passport, foreign passport and Australian\
+    \ driving licence. Other documents (visas, Medicare, certificates, education,\
+    \ English tests) are returned by API 2 but do not make a student Eduverified on\
+    \ their own.\n- **Verification report**: a PDF issued by EduVerifi for one document.\
+    \ It is valid for up to 12 months. Anyone can confirm it is genuine on its public\
+    \ verify page.\n- **Pull**: one request for a student's application data (API\
+    \ 2). It is kept for 24 hours so your server can fetch it again.\n\n## 2. Getting\
+    \ access\n\n1. Ask EduVerifi for an organisation account (partner support).\n\
+    2. EduVerifi enables the APIs your organisation needs: **Verify API**, **Application\
+    \ data API**, or both.\n3. Sign in to the EduVerifi organisation portal and create\
+    \ API keys under **API** (up to 10 active keys). A key is shown **once**: copy\
+    \ it into your server's secret store straight away. Creating a live key asks for\
+    \ your portal password again.\n4. Start with a **test key** (`evk_test_…`), build\
+    \ and test your integration, then switch to a **live key** (`evk_live_…`).\n5.\
+    \ Top up credits in the portal before going live (see section 9).\n\n## 3. Authentication\
+    \ and key safety\n\nSend your key in the `Authorization` header on every request:\n\
+    \n```\nAuthorization: Bearer evk_live_9xQ2...\n```\n\n- Keep keys **on your server\
+    \ only**. Never put a key in browser JavaScript, a mobile app, a URL or a support\
+    \ email.\n- Create a separate key for each system or environment, and give each\
+    \ one a clear name.\n- If a key may have leaked, revoke it in the portal straight\
+    \ away. It stops working at once.\n- The portal's **Request log** under **API**\
+    \ lists your organisation's requests of the last 90 days, with their `request_id`,\
+    \ so you can match them with your own logs.\n- All requests must use HTTPS.\n\
+    - Creating a live key asks for your portal password again. After 5 wrong portal\
+    \ passwords in 15 minutes (at sign-in or when creating a live key), the account\
+    \ is locked for 15 minutes.\n\n## 4. Base URLs and conventions\n\n| Environment\
+    \ | Base URL |\n|---|---|\n| Production | `https://portal.eduverifi.com/api/v1`\
+    \ |\n| Development (sample data only) | `https://dev.eduverifi.com/api/v1` |\n\
+    \n- Requests and responses are JSON (`Content-Type: application/json`), UTF-8,\
+    \ with `snake_case` field names.\n- Timestamps are ISO 8601 in UTC (`2026-10-29T09:38:00Z`).\
+    \ Dates are `YYYY-MM-DD`.\n- A value we do not have is returned as `null`. The\
+    \ field is still present.\n- Every response has a `request_id` (also in the `X-Request-Id`\
+    \ header). Quote it when you contact support. You may send your own `X-Request-Id`,\
+    \ and we will log it alongside ours.\n- Ids are opaque strings with a prefix (`pul_`,\
+    \ `doc_`, `rep_`). Do not parse them.\n\n## 5. Test mode\n\nTest keys (`evk_test_…`)\
+    \ work on every endpoint, return the sample students below, are **never charged**,\
+    \ and never see real student data.\n\n| ABIN | Date of birth | Result |\n|---|---|---|\n\
+    | `ABIN99000001` | `1998-04-23` | Eduverified: passport, degree and IELTS |\n\
+    | `ABIN99000002` | `2001-11-02` | Eduverified: Aadhaar only |\n| `ABIN99000003`\
+    \ | `2000-01-15` | Not Eduverified (still under review) |\n| `ABIN99000004` |\
+    \ `1995-07-30` | Not Eduverified (verification expired) |\n| Anything else | |\
+    \ Not Eduverified |\n\nThe report PDFs in test mode are sample PDFs marked \"\
+    SAMPLE\".\n\n## 6. API 1: Is this student Eduverified?\n\n`POST /verification-checks`\n\
+    \n```bash\ncurl https://portal.eduverifi.com/api/v1/verification-checks \\\n \
+    \ -H \"Authorization: Bearer $EDUVERIFI_API_KEY\" \\\n  -H \"Content-Type: application/json\"\
+    \ \\\n  -H \"Idempotency-Key: $(uuidgen)\" \\\n  -d '{\"abin\": \"ABIN00000012\"\
+    , \"date_of_birth\": \"1998-04-23\"}'\n```\n\nResponse:\n\n```json\n{\n  \"request_id\"\
+    : \"req_8f2c1e0b6d4a4c1f9a7e3b5d2c1a0f9e\",\n  \"abin\": \"ABIN00000012\",\n \
+    \ \"eduverified\": true,\n  \"verified_on\": \"2026-10-29T09:38:00Z\",\n  \"valid_until\"\
+    : \"2027-10-29\"\n}\n```\n\n- `eduverified: false` (with `verified_on` and `valid_until`\
+    \ as `null`) is returned in **every** other case: unknown ABIN, a date of birth\
+    \ that does not match, verification in progress, rejected or expired. We do not\
+    \ say which, so the API cannot be used to find out whether someone has an EduVerifi\
+    \ account. If you expected `true`, ask the student to check their ABIN and date\
+    \ of birth.\n- `valid_until` is the last day the verification is valid. Check\
+    \ again after that date.\n- **Charge:** 1 credit when `eduverified` is `true`.\
+    \ Free otherwise.\n\n<details><summary>Python</summary>\n\n```python\nimport os,\
+    \ uuid, requests\n\nresponse = requests.post(\n    \"https://portal.eduverifi.com/api/v1/verification-checks\"\
+    ,\n    headers={\n        \"Authorization\": f\"Bearer {os.environ['EDUVERIFI_API_KEY']}\"\
+    ,\n        \"Idempotency-Key\": str(uuid.uuid4()),\n    },\n    json={\"abin\"\
+    : \"ABIN00000012\", \"date_of_birth\": \"1998-04-23\"},\n    timeout=15,\n)\n\
+    response.raise_for_status()\nprint(response.json()[\"eduverified\"])\n```\n</details>\n\
+    \n<details><summary>Node.js (18+)</summary>\n\n```js\nconst response = await fetch(\"\
+    https://portal.eduverifi.com/api/v1/verification-checks\", {\n  method: \"POST\"\
+    ,\n  headers: {\n    Authorization: `Bearer ${process.env.EDUVERIFI_API_KEY}`,\n\
+    \    \"Content-Type\": \"application/json\",\n    \"Idempotency-Key\": crypto.randomUUID(),\n\
+    \  },\n  body: JSON.stringify({ abin: \"ABIN00000012\", date_of_birth: \"1998-04-23\"\
+    \ }),\n});\nif (!response.ok) throw new Error((await response.json()).error.message);\n\
+    const { eduverified } = await response.json();\n```\n</details>\n\n<details><summary>PHP</summary>\n\
+    \n```php\n$ch = curl_init(\"https://portal.eduverifi.com/api/v1/verification-checks\"\
+    );\ncurl_setopt_array($ch, [\n    CURLOPT_POST => true,\n    CURLOPT_RETURNTRANSFER\
+    \ => true,\n    CURLOPT_HTTPHEADER => [\n        \"Authorization: Bearer \" .\
+    \ getenv(\"EDUVERIFI_API_KEY\"),\n        \"Content-Type: application/json\",\n\
+    \        \"Idempotency-Key: \" . bin2hex(random_bytes(16)),\n    ],\n    CURLOPT_POSTFIELDS\
+    \ => json_encode([\"abin\" => \"ABIN00000012\", \"date_of_birth\" => \"1998-04-23\"\
+    ]),\n]);\n$result = json_decode(curl_exec($ch), true);\n$eduverified = $result[\"\
+    eduverified\"];\n```\n</details>\n\n## 7. API 2: Pull a student's application\
+    \ data\n\n`POST /application-pulls` (same body as API 1)\n\nIf the student is\
+    \ Eduverified you get **201 Created** with:\n\n- `student`: full name, first and\
+    \ last name, date of birth, gender, country of citizenship, email and phone, all\
+    \ checked by an EduVerifi case officer. `gender` is `male`, `female`, `prefer_not_to_say`\
+    \ (students who registered before we asked) or `null`. Document `fields` never\
+    \ include gender.\n- `documents`: every document with a released, unexpired verification\
+    \ report. Each one has:\n  - `type`, `category` (`identity`, `visa`, `education`,\
+    \ `english_test`) and `label`;\n  - `verification_method`:\n    - `source_verified`:\
+    \ the values matched the issuing source (DigiLocker, RiDX or the IELTS results\
+    \ service);\n    - `officer_verified`: a case officer checked the document;\n\
+    \  - `fields`: the verified values (see section 7.2);\n  - `report`: the report\
+    \ number, issue and expiry dates, the public `verify_url`, the PDF's `sha256`,\
+    \ and a `download_url`.\n\nDocuments still under review, rejected or expired are\
+    \ **left out**. `omitted_fields` lists student fields the agent chose not to import\
+    \ in the widget (section 8); they are `null`. It is always `[]` for pulls made\
+    \ with this endpoint. If the student is not Eduverified you get **200** with `eduverified:\
+    \ false` and no data, as in API 1.\n\nA full example is in `openapi.yaml` (`ApplicationPullFull`).\n\
+    \n**Charge:** 1 credit when the student is Eduverified. Fetching the pull again\
+    \ and downloading its reports is free.\n\n### 7.1 Fetching a pull again\n\n`GET\
+    \ /application-pulls/{pull_id}` returns the same data with fresh report links.\
+    \ You can fetch it for **24 hours**, and only with a key from your own organisation.\
+    \ The data is a snapshot from when the pull was created. Create a new pull to\
+    \ get current data.\n\nA retry with the same `Idempotency-Key` returns the original\
+    \ response, and its report links may have expired by then. Fetch the pull again\
+    \ for fresh ones.\n\n### 7.2 Fields per document type\n\nEvery key is always present.\
+    \ A value is `null` if it was not recorded. Dates are `YYYY-MM-DD`; a few older\
+    \ records hold a date we cannot read reliably (for example `May 2031`), and those\
+    \ are returned exactly as recorded, so check the format before you parse. Scores\
+    \ are strings, so `\"7.0\"` keeps its decimal.\n\n| Type (`type`) | Category |\
+    \ Fields |\n|---|---|---|\n| Indian passport (`passport`) | identity | `name`,\
+    \ `passport_number`, `date_of_birth`, `expiry_date` |\n| Aadhaar (`aadhaar`) |\
+    \ identity | `name`, `date_of_birth`, `aadhaar_number` |\n| PAN (`pan`) | identity\
+    \ | `name`, `date_of_birth`, `pan_number` |\n| Indian driving licence (`indian_driving_license`)\
+    \ | identity | `name`, `license_number`, `date_of_birth`, `issue_date`, `expiry_date`,\
+    \ `state` |\n| Australian passport (`australian_passport`) | identity | `name`,\
+    \ `passport_number`, `date_of_birth` |\n| Foreign passport (`foreign_passport`)\
+    \ | identity | `name`, `passport_number`, `date_of_birth`, `nationality` |\n|\
+    \ Australian driving licence (`driving_license`) | identity | `name`, `license_number`,\
+    \ `license_card_number`, `date_of_birth`, `state` |\n| Medicare (`medicare`) |\
+    \ identity | `name`, `medicare_number`, `expiry_date`, `irn`, `card_type` |\n\
+    | Birth certificate (`australian_birth_certificate`) | identity | `full_name`,\
+    \ `date_of_birth`, `place_of_birth`, `registration_number`, `parents_names` |\n\
+    | Change of name (`change_name_certificate`) | identity | `full_name`, `previous_name`,\
+    \ `effective_date`, `certificate_number` |\n| Marriage certificate (`australian_marriage_certificate`)\
+    \ | identity | `partner_1_name`, `partner_2_name`, `marriage_date`, `registration_number`,\
+    \ `place_of_marriage` |\n| Citizenship (`citizen_verification`) | identity | `name`,\
+    \ `date_of_birth`, `certificate_number`, `grant_date` |\n| Citizenship by descent\
+    \ (`descent_certificate`) | identity | `name`, `date_of_birth`, `certificate_number`,\
+    \ `issue_date` |\n| Immigration card (`immigration_card`) | identity | `name`,\
+    \ `card_number`, `issue_date`, `expiry_date` |\n| Centrelink card (`centrelink_card`)\
+    \ | identity | `name`, `crn`, `issue_date`, `expiry_date`, `card_type` |\n| Electoral\
+    \ roll (`electoral_roll`) | identity | `name`, `address`, `elector_number`, `enrollment_date`,\
+    \ `division` |\n| Australian visa (`visa_validity`, `australia_vevo`) | visa |\
+    \ `name`, `middle_name`, `visa_number`, `passport_number`, `passport_country`,\
+    \ `date_of_birth`, `visa_class`, `visa_status`, `visa_grant_date`, `expiry_date`,\
+    \ `active_after`, `visa_conditions` |\n| 10th / SSLC (`high_school`) | education\
+    \ | `name`, `register_number`, `date_of_birth`, `year_of_passing`, `board` |\n\
+    | 12th / HSC (`plustwo`) | education | `name`, `register_number`, `year_of_passing`,\
+    \ `board` |\n| Diploma (`diploma`) | education | `name`, `register_number`, `course`,\
+    \ `specialization`, `year_of_passing`, `institute` |\n| Degree (`degree`) | education\
+    \ | `name`, `register_number`, `course`, `specialization`, `year_of_passing`,\
+    \ `university` |\n| Vocational (`vocational`) | education | `name`, `register_number`,\
+    \ `course`, `year_of_passing`, `institute` |\n| IELTS (`ielts`) | english_test\
+    \ | `name`, `trf_number`, `test_date`, `overall_band`, `listening_score`, `reading_score`,\
+    \ `writing_score`, `speaking_score` |\n| PTE (`pte`) | english_test | `name`,\
+    \ `registration_id`, `test_date`, `overall_score`, `listening_score`, `reading_score`,\
+    \ `writing_score`, `speaking_score` |\n| TOEFL (`toefl`) | english_test | `name`,\
+    \ `registration_id`, `test_date`, `total_score`, `etr_number` |\n\nNew fields\
+    \ may be added to a type at any time. Ignore keys you do not use.\n\n### 7.3 Downloading\
+    \ the report PDFs\n\nEach `report.download_url` works for **15 minutes** and still\
+    \ needs your API key:\n\n```python\npdf = requests.get(\n    document[\"report\"\
+    ][\"download_url\"],\n    headers={\"Authorization\": f\"Bearer {API_KEY}\"},\n\
+    \    timeout=30,\n)\npdf.raise_for_status()\nassert hashlib.sha256(pdf.content).hexdigest()\
+    \ == document[\"report\"][\"sha256\"]\n```\n\nIf a link has expired, call `GET\
+    \ /application-pulls/{pull_id}` for new ones. Store the PDF in your own system;\
+    \ do not store the link.\n\n### 7.4 Attaching the reports to the applicant in\
+    \ your CRM\n\nDownload links expire, so your CRM should keep its own copy of every\
+    \ report. Do it on your **server**, straight after the pull:\n\n1. For each document,\
+    \ download `report.download_url` with your API key (above).\n2. Check the file's\
+    \ SHA-256 against `report.sha256`. If it does not match, download it again; never\
+    \ attach a file that does not match.\n3. Save the PDF as an attachment on the\
+    \ applicant's record, named for example `EduVerifi_<report_number>.pdf`, with\
+    \ the document `label`.\n4. Show `report.verify_url` next to it as **Verify on\
+    \ EduVerifi**. Anyone (for example a university) can open it to confirm the report\
+    \ is genuine and still valid, without an account.\n\nYour agents then view and\
+    \ download the reports from your CRM like any other attachment, for as long as\
+    \ you keep them. Never put your API key or a `download_url` in a web page: serve\
+    \ the PDF from your own storage instead.\n\nCRMs where you cannot run server code\
+    \ (for example a hosted CRM without automations) can still use the widget: after\
+    \ an import the popup lets the agent view and download each report (section 8),\
+    \ and the agent can attach the downloaded files by hand.\n\n## 8. The EduVerifi\
+    \ widget (agent CRMs)\n\nThe widget gives your agents an **EduVerifi** button\
+    \ without you building any screens. Your API key never reaches the browser.\n\n\
+    ```\nAgent clicks \"EduVerifi\" in your CRM\n  → your server: POST /widget-sessions\
+    \            (with your API key)\n  → your page opens widget_url in a popup\n\
+    \  → agent enters ABIN + date of birth\n  → popup shows: \"Rahul Kumar Sharma\
+    \ is Eduverified\", with a switch for each item:\n      name and date of birth\
+    \ (always), gender, citizenship, email, phone,\n      and each verified document\
+    \ (Passport, Degree, IELTS ...)\n  → agent clicks \"Import into application\"\
+    \         (1 credit is charged here)\n  → popup sends { type: \"eduverifi.pull_created\"\
+    , pull_id } to your page,\n    and stays open showing View and Download for each\
+    \ imported report\n  → your page sends pull_id to your server\n  → your server:\
+    \ GET /application-pulls/{pull_id}  (with your API key)\n  → your server fills\
+    \ in the application and saves the PDFs (section 7.4)\n```\n\n**Before you start:**\n\
+    \n- Add your CRM's address (origin), for example `https://crm.example-agency.com`,\
+    \ under **API → Widget** in the organisation portal (up to 10; `http://localhost`\
+    \ is allowed for development). The popup only talks to addresses on that list,\
+    \ and removing one closes any popup opened from it.\n- The CRM page must let the\
+    \ popup reply to it: if your page sends a `Cross-Origin-Opener-Policy` header,\
+    \ it must be `same-origin-allow-popups` or `unsafe-none`, not `same-origin`.\n\
+    \n**Server (example in Python/Flask):**\n\n```python\n@app.post(\"/eduverifi/widget-session\"\
+    )\ndef eduverifi_widget_session():\n    r = requests.post(\n        f\"{EDUVERIFI}/widget-sessions\"\
+    ,\n        headers={\"Authorization\": f\"Bearer {API_KEY}\"},\n        json={\n\
+    \            \"origin\": \"https://crm.example-agency.com\",\n            \"reference\"\
+    : request.json.get(\"application_id\"),\n        },\n        timeout=15,\n   \
+    \ )\n    r.raise_for_status()\n    return {\"widget_url\": r.json()[\"widget_url\"\
+    ]}\n\n\n@app.post(\"/eduverifi/pulls/<pull_id>\")\ndef eduverifi_collect_pull(pull_id):\n\
+    \    r = requests.get(\n        f\"{EDUVERIFI}/application-pulls/{pull_id}\",\n\
+    \        headers={\"Authorization\": f\"Bearer {API_KEY}\"},\n        timeout=15,\n\
+    \    )\n    r.raise_for_status()\n    fill_application(r.json())  # your code:\
+    \ map fields, download PDFs\n    return {\"ok\": True}\n```\n\n**Page (plain JavaScript):**\n\
+    \n```html\n<button type=\"button\" id=\"eduverifi-button\">EduVerifi</button>\n\
+    <script>\n  const EDUVERIFI_ORIGIN = \"https://portal.eduverifi.com\";\n\n  document.getElementById(\"\
+    eduverifi-button\").addEventListener(\"click\", async () => {\n    // Open the\
+    \ popup straight away (browsers block popups opened later), then load it.\n  \
+    \  const popup = window.open(\"about:blank\", \"eduverifi\", \"width=480,height=640\"\
+    );\n    const res = await fetch(\"/eduverifi/widget-session\", {\n      method:\
+    \ \"POST\",\n      headers: { \"Content-Type\": \"application/json\" },\n    \
+    \  body: JSON.stringify({ application_id: \"APP-2026-0042\" }),\n    });\n   \
+    \ popup.location = (await res.json()).widget_url;\n  });\n\n  window.addEventListener(\"\
+    message\", async (event) => {\n    if (event.origin !== EDUVERIFI_ORIGIN) return;\
+    \            // only trust EduVerifi\n    if (event.data?.type !== \"eduverifi.pull_created\"\
+    ) return;\n    await fetch(`/eduverifi/pulls/${encodeURIComponent(event.data.pull_id)}`,\
+    \ { method: \"POST\" });\n    // refresh your form here\n  });\n</script>\n```\n\
+    \nWidget limits: a `widget_url` must be opened within 10 minutes and works once;\
+    \ the popup then stays usable for 30 minutes. In one popup the agent can make\
+    \ up to 5 lookups and one import. Lookups are free; if the agent closes the popup\
+    \ without importing, nothing is charged. A pull made in the popup has `via: \"\
+    widget\"` and your `reference`.\n\n**What the agent chooses:** everything is switched\
+    \ on by default. A field the agent switches off is `null` in the pull and listed\
+    \ in `omitted_fields`; a document switched off is not in the pull at all. Fill\
+    \ only the fields you receive, and never overwrite a value the agent already typed\
+    \ with a `null`.\n\n**Viewing reports in the popup:** after the import, View opens\
+    \ a report in a new tab and Download saves it. These links work only from that\
+    \ popup, until it closes or its 30 minutes end. They are for the agent's convenience;\
+    \ your server should still keep its own copies (section 7.4).\n\n**Not enough\
+    \ credits:** if your balance cannot pay for the import, the popup says so and\
+    \ nothing is imported.\n\n**Inviting a student:** if a student has not verified\
+    \ their documents yet, the agent clicks **Invite a student** in the popup, enters\
+    \ the student's first name, email, university and course, and ticks the documents\
+    \ needed. EduVerifi emails the student a link to register; the email names your\
+    \ organisation as the sender. You do not need to change your CRM: nothing is sent\
+    \ to your page, and it is free. With a test key the popup shows the email but\
+    \ does not send it. Invite only students who have agreed to be contacted.\n\n\
+    ## 9. Credits and billing\n\n- Credits are prepaid. **1 credit = US$1**, plus\
+    \ tax where it applies. Buy them by card in the organisation portal under **API\
+    \ → Credits**: at least 100, at most 10,000 at a time. Credits are added as soon\
+    \ as the payment is confirmed, and the invoice is emailed to you and can be downloaded\
+    \ in the portal.\n- Your organisation gets **10 free credits** when EduVerifi\
+    \ first switches an API on for you.\n- Price: **1 credit** per check that returns\
+    \ `eduverified: true` (API 1) and **1 credit** per pull, by API or widget import\
+    \ (API 2). Free: answers that are not Eduverified, errors, retries with the same\
+    \ `Idempotency-Key`, fetching a pull again, downloading reports, widget lookups,\
+    \ and every call made with a **test key**. Prices may change with notice; the\
+    \ current price is shown in the portal.\n- A live check or pull needs a balance\
+    \ that covers its price **before** the student is looked up. If it does not, you\
+    \ get **402** `insufficient_credits` (with `details.balance` and `details.required`)\
+    \ and nothing is charged, whoever the student is.\n- Check your balance with `GET\
+    \ /credits/balance` or in the portal, which also lists every charge with its `request_id`.\
+    \ The portal warns you when the balance is below 20 credits.\n\n```json\n{\"request_id\"\
+    : \"req_…\", \"balance\": \"142.0000\", \"currency\": \"USD\", \"credit_usd_rate\"\
+    : \"1.00\"}\n```\n\n## 10. Errors\n\nErrors always have this shape:\n\n```json\n\
+    {\"error\": {\"code\": \"validation_error\", \"message\": \"Some values are not\
+    \ valid.\",\n           \"request_id\": \"req_...\", \"details\": {\"date_of_birth\"\
+    : [\"Use the format YYYY-MM-DD.\"]}}}\n```\n\nUse `code` in your program and show\
+    \ `message` to people.\n\n| HTTP | `code` | What to do |\n|---|---|---|\n| 400\
+    \ | `invalid_json` | Fix the request body. |\n| 401 | `invalid_api_key` | Check\
+    \ the key. It may be wrong, revoked or expired. |\n| 402 | `insufficient_credits`\
+    \ | Top up in the portal. |\n| 403 | `api_not_enabled` | Ask EduVerifi to enable\
+    \ this API for your organisation. |\n| 403 | `organisation_inactive` | Contact\
+    \ EduVerifi. |\n| 404 | `not_found` | The pull or report link is unknown, expired,\
+    \ or belongs to another organisation. |\n| 409 | `idempotency_conflict` | Use\
+    \ a new `Idempotency-Key` for a different request. |\n| 422 | `validation_error`\
+    \ | Fix the values listed in `details`. |\n| 429 | `rate_limited` | Wait for `Retry-After`\
+    \ seconds, then retry. |\n| 500 | `internal_error` | Retry with the same `Idempotency-Key`.\
+    \ If it continues, contact support with the `request_id`. |\n\nA student who is\
+    \ not found is **not** an error: it is `200` with `eduverified: false`.\n\n##\
+    \ 11. Retries and idempotency\n\nSend an `Idempotency-Key` header (a new UUID\
+    \ for each logical request) on `POST` requests. If a request times out, retry\
+    \ with the **same** key: you get the original answer and are charged only once.\
+    \ Keys are remembered for 24 hours. If a retry arrives while the first request\
+    \ is still running, it waits for it and then gets the same answer. Retry on `429`,\
+    \ `500` and network errors with exponential backoff (1 s, 2 s, 4 s, at most 5\
+    \ tries). Do not retry `4xx` errors other than `429`.\n\n## 12. Rate limits\n\n\
+    | Endpoint | Limit per API key |\n|---|---|\n| `POST /verification-checks` | 60\
+    \ per minute |\n| `POST /application-pulls` | 30 per minute |\n| `POST /widget-sessions`\
+    \ | 30 per minute |\n| Other endpoints | 120 per minute |\n\nEvery response tells\
+    \ you where you stand: `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`\
+    \ (seconds).\n\n**Lookups with no match.** An ABIN and date of birth can be guessed,\
+    \ so each key may have at most **50 lookups with no Eduverified match in 24 hours**,\
+    \ counting API 1, API 2 and widget lookups together. After that, checks and pulls\
+    \ with that key get `429 rate_limited` (with `details.unmatched_lookups_per_day`)\
+    \ and the widget says lookups are paused, until the oldest miss is 24 hours old\
+    \ (`Retry-After`). Matches never count. A CRM that only looks up students who\
+    \ gave it their ABIN stays far below this; if you reach it, check the data you\
+    \ send, or contact us.\n\n**Widget invitations.** Your organisation can send up\
+    \ to **50 student invitations in 24 hours**, and can invite the same address once\
+    \ in 24 hours. Invitations that could not be sent do not count.\n\n## 13. Your\
+    \ responsibilities with student data\n\n- Use API 2 only for a student who has\
+    \ asked you to act for them, and only for their application.\n- Keep keys, data\
+    \ and PDFs secure, and delete them when you no longer need them under your own\
+    \ privacy policy.\n- Do not share the data with anyone other than the institutions\
+    \ the student is applying to.\n- Every request is logged with your organisation\
+    \ and key, and EduVerifi may audit use.\n\n**What EduVerifi keeps:**\n\n| Record\
+    \ | Kept |\n|---|---|\n| A pull's student data | 24 hours (until the pull expires);\
+    \ then only the fact that your organisation pulled that student, and when |\n\
+    | Answers stored for an `Idempotency-Key` | 24 hours |\n| Widget sessions | 7\
+    \ days after they end |\n| Student invitations (name, email, university, course,\
+    \ documents) | 90 days |\n| Request log (no dates of birth, ABINs masked, never\
+    \ your key) | 90 days |\n| Credits, charges, purchases and invoices | Permanently\
+    \ (financial records) |\n\n## 14. Versioning and changes\n\n- The version is in\
+    \ the URL (`/api/v1`). Within v1 we only add things: new endpoints, new optional\
+    \ request fields, new response fields, new document types, new error `details`.\
+    \ Build your client to ignore fields it does not know.\n- A breaking change gets\
+    \ a new version (`/api/v2`). The old version keeps working for at least **6 months**\
+    \ after notice; responses from a retiring version carry `Deprecation` and `Sunset`\
+    \ headers.\n- Changes are listed in the changelog below and emailed to each organisation's\
+    \ technical contact.\n\n## 15. Changelog\n\n| Date | Change |\n|---|---|\n| December\
+    \ 2026 | v1 draft for review. |\n| December 2026 | Credits and `GET /credits/balance`;\
+    \ widget import choices (`omitted_fields`) and report viewing in the popup. |\n\
+    | December 2026 | Limit of 50 lookups with no match per key per day; parallel\
+    \ retries with one `Idempotency-Key` wait and replay; portal password lockout;\
+    \ how long records are kept. |\n| December 2026 | **Invite a student** in the\
+    \ widget: EduVerifi emails a student a link to register. No change needed in your\
+    \ CRM. |\n\n## 16. Support\n\nContact EduVerifi partner support with the `request_id`\
+    \ of the request and the time it was made. Never include your API key or a student's\
+    \ date of birth in an email.\n"
+  contact:
+    name: EduVerifi partner support
+    url: https://eduverifi.com
+  termsOfService: https://eduverifi.com/terms-of-service/
+servers:
+- url: https://portal.eduverifi.com/api/v1
+  description: Production
+- url: https://dev.eduverifi.com/api/v1
+  description: Development (sample data only)
+security:
+- ApiKey: []
+tags:
+- name: Verification checks
+  description: 'API 1: is this student Eduverified?'
+- name: Application pulls
+  description: 'API 2: get a verified student''s profile, documents and reports.'
+- name: Widget
+  description: Start the EduVerifi popup from your CRM.
+- name: Account
+  description: Credits and service status.
+paths:
+  /verification-checks:
+    post:
+      tags:
+      - Verification checks
+      operationId: createVerificationCheck
+      summary: Check whether a student is Eduverified
+      description: 'Requires the **Verify API** to be enabled for your organisation.
+
+
+        Returns `eduverified: true` only when the student''s profile has been
+
+        verified by an EduVerifi case officer and at least one photo ID document
+
+        has a released, unexpired verification report. Photo ID documents:
+
+        `passport`, `aadhaar`, `pan`, `indian_driving_license`,
+
+        `australian_passport`, `foreign_passport`, `driving_license`.
+
+
+        Every other case (unknown ABIN, date of birth does not match, verification
+
+        in progress, rejected or expired) returns the **same** response with
+
+        `eduverified: false`. This protects students: the API never reveals whether
+
+        a person has an EduVerifi account.
+
+
+        Charged: 1 credit when `eduverified` is `true`. Free otherwise.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentLookup'
+            example:
+              abin: ABIN00000012
+              date_of_birth: '1998-04-23'
+      responses:
+        '200':
+          description: Check completed.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimit-Limit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimit-Remaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationCheck'
+              examples:
+                eduverified:
+                  summary: Student is Eduverified
+                  value:
+                    request_id: req_8f2c1e0b6d4a4c1f9a7e3b5d2c1a0f9e
+                    abin: ABIN00000012
+                    eduverified: true
+                    verified_on: '2026-10-29T09:38:00Z'
+                    valid_until: '2027-10-29'
+                not_eduverified:
+                  summary: Not Eduverified, or no match
+                  value:
+                    request_id: req_1a2b3c4d5e6f47a8b9c0d1e2f3a4b5c6
+                    abin: ABIN00000012
+                    eduverified: false
+                    verified_on: null
+                    valid_until: null
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '401':
+          $ref: '#/components/responses/InvalidApiKey'
+        '402':
+          $ref: '#/components/responses/InsufficientCredits'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/IdempotencyConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /application-pulls:
+    post:
+      tags:
+      - Application pulls
+      operationId: createApplicationPull
+      summary: Pull a verified student's application data
+      description: 'Requires the **Application data API** to be enabled for your organisation.
+
+
+        If the student is Eduverified, returns their profile and every document
+
+        that has a released, unexpired verification report, with the verified
+
+        values and a short-lived link to each report PDF. Documents still under
+
+        review, rejected or expired are left out.
+
+
+        If the student is not Eduverified (or the ABIN and date of birth do not
+
+        match), returns `eduverified: false` with no data, exactly like
+
+        `POST /verification-checks`.
+
+
+        Charged: 1 credit when `eduverified` is `true`. Fetching the same pull
+
+        again and downloading its reports is free.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentLookup'
+            example:
+              abin: ABIN00000012
+              date_of_birth: '1998-04-23'
+      responses:
+        '201':
+          description: Pull created. The student is Eduverified.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Location:
+              description: URL of the new pull.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationPull'
+              examples:
+                full:
+                  $ref: '#/components/examples/ApplicationPullFull'
+        '200':
+          description: The student is not Eduverified, or there is no match. No pull
+            is created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotEduverified'
+              example:
+                request_id: req_1a2b3c4d5e6f47a8b9c0d1e2f3a4b5c6
+                abin: ABIN00000012
+                eduverified: false
+        '400':
+          $ref: '#/components/responses/InvalidJson'
+        '401':
+          $ref: '#/components/responses/InvalidApiKey'
+        '402':
+          $ref: '#/components/responses/InsufficientCredits'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/IdempotencyConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /application-pulls/{pull_id}:
+    get:
+      tags:
+      - Application pulls
+      operationId: getApplicationPull
+      summary: Fetch a pull again
+      description: 'Returns the same data as when the pull was created, with fresh
+        report
+
+        download links. Available for 24 hours after the pull was created, to the
+
+        organisation that created it. Free. This is how your server collects the
+
+        data after an agent uses the widget.
+
+
+        The data is a snapshot taken when the pull was created; it does not change
+
+        if EduVerifi records change later. Create a new pull to get current data.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/PullId'
+      responses:
+        '200':
+          description: The pull.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationPull'
+              examples:
+                full:
+                  $ref: '#/components/examples/ApplicationPullFull'
+        '401':
+          $ref: '#/components/responses/InvalidApiKey'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /application-pulls/{pull_id}/reports/{report_id}:
+    get:
+      tags:
+      - Application pulls
+      operationId: downloadReport
+      summary: Download a verification report PDF
+      description: 'Use the `download_url` given in the pull, which already contains
+        the
+
+        `expires` and `signature` parameters, and send your API key as usual.
+
+        The link works for 15 minutes; fetch the pull again for a new link.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/PullId'
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^rep_[A-Za-z0-9]{20,}$
+      - name: expires
+        in: query
+        required: true
+        schema:
+          type: integer
+          description: Unix time when the link stops working.
+      - name: signature
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The report PDF.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="EduVerifi_Report_ABIN00000012_P1234567.pdf"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/InvalidApiKey'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /widget-sessions:
+    post:
+      tags:
+      - Widget
+      operationId: createWidgetSession
+      summary: Start an EduVerifi popup for an agent
+      description: 'Call this **from your server** when an agent clicks the EduVerifi
+        button,
+
+        then open the returned `widget_url` in a popup from the agent''s browser.
+
+        Your API key must never be sent to the browser.
+
+
+        The link works once, for 10 minutes. In the popup the agent can try up to
+
+        5 ABIN and date of birth lookups (free) and make one import, choosing
+
+        which optional fields and documents to bring in (1 credit). After the
+
+        import the popup sends the `pull_id` to your page and stays open so the
+
+        agent can view or download the reports; your server then calls
+
+        `GET /application-pulls/{pull_id}`.
+
+
+        Requires the **Application data API** and at least one widget origin
+
+        registered for your organisation (organisation portal, API → Widget).
+
+        '
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WidgetSessionRequest'
+            example:
+              origin: https://crm.example-agency.com
+              reference: APP-2026-0042
+      responses:
+        '201':
+          description: Widget session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WidgetSession'
+              example:
+                request_id: req_4d5e6f7a8b9c40d1e2f3a4b5c6d7e8f9
+                widget_url: https://portal.eduverifi.com/widget/?token=wgt_Zx3…
+                expires_at: '2026-12-14T10:10:00Z'
+        '401':
+          $ref: '#/components/responses/InvalidApiKey'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /credits/balance:
+    get:
+      tags:
+      - Account
+      operationId: getCreditBalance
+      summary: Get your credit balance
+      responses:
+        '200':
+          description: Current balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditBalance'
+              example:
+                request_id: req_9e8d7c6b5a4f43e2d1c0b9a8f7e6d5c4
+                balance: '142.0000'
+                currency: USD
+                credit_usd_rate: '1.00'
+        '401':
+          $ref: '#/components/responses/InvalidApiKey'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+components:
+  securitySchemes:
+    ApiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: evk_live_… or evk_test_…
+      description: 'Send your key in the `Authorization` header: `Authorization: Bearer
+        evk_live_…`.
+
+        Keys starting `evk_test_` use sample data and are never charged.
+
+        Never put a key in a URL, in browser code or in a mobile app.
+
+        '
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 'A unique value (for example a UUID) for this request. If you retry
+        with
+
+        the same key within 24 hours, you get the original response and are not
+
+        charged again. Reusing a key with a different body returns 409.
+
+        '
+      schema:
+        type: string
+        maxLength: 255
+    RequestIdHeader:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Optional id of your own, echoed back and kept in our logs for support.
+      schema:
+        type: string
+        maxLength: 100
+    PullId:
+      name: pull_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^pul_[A-Za-z0-9]{20,}$
+  headers:
+    X-Request-Id:
+      description: Unique id of this request. Quote it when contacting support.
+      schema:
+        type: string
+    RateLimit-Limit:
+      description: Requests allowed in the current window.
+      schema:
+        type: integer
+    RateLimit-Remaining:
+      description: Requests left in the current window.
+      schema:
+        type: integer
+    RateLimit-Reset:
+      description: Seconds until the window resets.
+      schema:
+        type: integer
+    Retry-After:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+  schemas:
+    StudentLookup:
+      type: object
+      required:
+      - abin
+      - date_of_birth
+      additionalProperties: false
+      properties:
+        abin:
+          type: string
+          description: The student's ABIN number, as shown on their EduVerifi report.
+            Not case-sensitive.
+          pattern: ^[Aa][Bb][Ii][Nn][0-9]{8}$
+          example: ABIN00000012
+        date_of_birth:
+          type: string
+          format: date
+          description: The student's date of birth, `YYYY-MM-DD`.
+          example: '1998-04-23'
+    VerificationCheck:
+      type: object
+      required:
+      - request_id
+      - abin
+      - eduverified
+      - verified_on
+      - valid_until
+      properties:
+        request_id:
+          type: string
+        abin:
+          type: string
+          description: The ABIN you sent
+          in upper case.: null
+        eduverified:
+          type: boolean
+        verified_on:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When a case officer verified the student's profile. `null`
+            when not Eduverified.
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 'The last day the verification is valid (the latest expiry
+            of the
+
+            student''s valid photo ID reports). `null` when not Eduverified.
+
+            '
+    NotEduverified:
+      type: object
+      required:
+      - request_id
+      - abin
+      - eduverified
+      properties:
+        request_id:
+          type: string
+        abin:
+          type: string
+        eduverified:
+          type: boolean
+          const: false
+    ApplicationPull:
+      type: object
+      required:
+      - request_id
+      - pull_id
+      - created_at
+      - expires_at
+      - abin
+      - eduverified
+      - via
+      - reference
+      - student
+      - omitted_fields
+      - documents
+      properties:
+        request_id:
+          type: string
+        pull_id:
+          type: string
+          example: pul_7Hq2mX9vK3nB8cR1tY4wZ0aL
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: After this time `GET /application-pulls/{pull_id}` returns
+            404.
+        abin:
+          type: string
+        eduverified:
+          type: boolean
+          const: true
+        via:
+          type: string
+          enum:
+          - api
+          - widget
+          description: How the pull was made.
+        reference:
+          type:
+          - string
+          - 'null'
+          description: The `reference` you sent when creating the widget session;
+            `null` otherwise.
+        student:
+          $ref: '#/components/schemas/Student'
+        omitted_fields:
+          type: array
+          items:
+            type: string
+            enum:
+            - gender
+            - country_of_citizenship
+            - email
+            - phone
+          description: Student fields the agent chose not to import in the widget;
+            they are `null` in `student`. Always empty for pulls made with `POST /application-pulls`.
+        documents:
+          type: array
+          description: Only documents with a released, unexpired verification report
+            (and, for widget imports, only those the agent chose).
+          items:
+            $ref: '#/components/schemas/VerifiedDocument'
+    Student:
+      type: object
+      description: The student's profile, verified by an EduVerifi case officer.
+      required:
+      - full_name
+      - first_name
+      - last_name
+      - date_of_birth
+      - gender
+      - country_of_citizenship
+      - email
+      - phone
+      properties:
+        full_name:
+          type: string
+          example: Rahul Kumar Sharma
+        first_name:
+          type:
+          - string
+          - 'null'
+          example: Rahul
+        last_name:
+          type:
+          - string
+          - 'null'
+          example: Sharma
+        date_of_birth:
+          type: string
+          format: date
+        gender:
+          type:
+          - string
+          - 'null'
+          enum:
+          - male
+          - female
+          - prefer_not_to_say
+          - null
+          description: As given by the student. `prefer_not_to_say` for students who
+            registered before gender was asked; `null` if not recorded.
+          example: male
+        country_of_citizenship:
+          type:
+          - string
+          - 'null'
+          example: India
+        email:
+          type:
+          - string
+          - 'null'
+          format: email
+        phone:
+          type:
+          - string
+          - 'null'
+          description: International format where available, e.g. `+919876543210`.
+    VerifiedDocument:
+      type: object
+      required:
+      - id
+      - type
+      - category
+      - label
+      - verification_method
+      - source
+      - verified_at
+      - fields
+      - report
+      properties:
+        id:
+          type: string
+          example: doc_3Fk9pQ2wE7rT1yU6iO8aS5dG
+        type:
+          type: string
+          description: Document type. See the guide for the fields returned for each
+            type.
+          enum:
+          - passport
+          - aadhaar
+          - pan
+          - indian_driving_license
+          - australian_passport
+          - foreign_passport
+          - driving_license
+          - medicare
+          - australian_birth_certificate
+          - change_name_certificate
+          - australian_marriage_certificate
+          - citizen_verification
+          - descent_certificate
+          - immigration_card
+          - centrelink_card
+          - electoral_roll
+          - visa_validity
+          - australia_vevo
+          - high_school
+          - plustwo
+          - diploma
+          - degree
+          - vocational
+          - ielts
+          - pte
+          - toefl
+        category:
+          type: string
+          enum:
+          - identity
+          - visa
+          - education
+          - english_test
+        label:
+          type: string
+          example: Indian Passport
+          description: The document type's name as shown in EduVerifi.
+        verification_method:
+          type: string
+          enum:
+          - source_verified
+          - officer_verified
+          description: '`source_verified`: the values matched the issuing source (DigiLocker,
+
+            RiDX or the IELTS results service). `officer_verified`: an EduVerifi
+
+            case officer checked the document and confirmed the values.
+
+            '
+        source:
+          type: string
+          enum:
+          - digilocker
+          - ridx
+          - ielts
+          - manual
+        verified_at:
+          type: string
+          format: date-time
+        fields:
+          type: object
+          description: 'The verified values for this document type. Keys are fixed
+            per type
+
+            (see the guide); a value is `null` if it was not recorded. Dates are
+
+            `YYYY-MM-DD`, except a date that could not be read reliably, which
+
+            is returned as recorded.
+
+            '
+          additionalProperties:
+            type:
+            - string
+            - 'null'
+        report:
+          $ref: '#/components/schemas/Report'
+    Report:
+      type: object
+      required:
+      - id
+      - report_number
+      - issued_on
+      - valid_until
+      - verify_url
+      - sha256
+      - download_url
+      - download_url_expires_at
+      properties:
+        id:
+          type: string
+          example: rep_9Lm2nB5vC8xZ1aS4dF7gH0jK
+        report_number:
+          type: string
+          description: The number printed on the report.
+        issued_on:
+          type: string
+          format: date
+        valid_until:
+          type: string
+          format: date
+        verify_url:
+          type: string
+          format: uri
+          description: Public EduVerifi page where anyone can confirm the report is
+            genuine.
+        sha256:
+          type: string
+          description: SHA-256 of the PDF file, to check the download is complete
+            and unchanged.
+        download_url:
+          type: string
+          format: uri
+        download_url_expires_at:
+          type: string
+          format: date-time
+    WidgetSessionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        origin:
+          type: string
+          format: uri
+          description: 'The origin of the CRM page that will open the popup, e.g.
+
+            `https://crm.example-agency.com`. Must be one of your allowed origins.
+
+            Needed if you have more than one.
+
+            '
+        reference:
+          type: string
+          maxLength: 100
+          description: Optional reference of yours (e.g. your application id), returned
+            as `reference` in the pull.
+    WidgetSession:
+      type: object
+      required:
+      - request_id
+      - widget_url
+      - expires_at
+      properties:
+        request_id:
+          type: string
+        widget_url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+    CreditBalance:
+      type: object
+      required:
+      - request_id
+      - balance
+      - currency
+      - credit_usd_rate
+      properties:
+        request_id:
+          type: string
+        balance:
+          type: string
+          description: Decimal as a string
+          to avoid rounding.: null
+        currency:
+          type: string
+          const: USD
+        credit_usd_rate:
+          type: string
+          description: USD value of one credit.
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - request_id
+          properties:
+            code:
+              type: string
+              enum:
+              - invalid_json
+              - invalid_api_key
+              - insufficient_credits
+              - api_not_enabled
+              - organisation_inactive
+              - not_found
+              - idempotency_conflict
+              - validation_error
+              - rate_limited
+              - internal_error
+            message:
+              type: string
+            request_id:
+              type: string
+            details:
+              type: object
+              description: Extra information, e.g. which fields failed validation.
+  responses:
+    InvalidJson:
+      description: The body is not valid JSON.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: invalid_json
+              message: The request body is not valid JSON.
+              request_id: req_…
+    InvalidApiKey:
+      description: The API key is missing, wrong, revoked or expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: invalid_api_key
+              message: The API key is missing or not valid.
+              request_id: req_…
+    InsufficientCredits:
+      description: Not enough credits for this request. Nothing was charged.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: insufficient_credits
+              message: Your organisation does not have enough credits. Top up in the
+                EduVerifi portal.
+              request_id: req_…
+              details:
+                balance: '0.0000'
+                required: '1.0000'
+    Forbidden:
+      description: This API is not enabled for your organisation, or the organisation
+        is inactive.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: api_not_enabled
+              message: The Application data API is not enabled for your organisation.
+              request_id: req_…
+    NotFound:
+      description: The pull or report does not exist, has expired, belongs to another
+        organisation, or the download link has expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: not_found
+              message: Not found.
+              request_id: req_…
+    IdempotencyConflict:
+      description: The Idempotency-Key was already used with a different request body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: idempotency_conflict
+              message: This Idempotency-Key was used with a different request.
+              request_id: req_…
+    ValidationError:
+      description: The request body has missing or badly formatted values.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: validation_error
+              message: Some values are not valid.
+              request_id: req_…
+              details:
+                date_of_birth:
+                - Use the format YYYY-MM-DD.
+    RateLimited:
+      description: 'Too many requests: the per-minute limit, or (checks, pulls) the
+        key''s limit of lookups with no Eduverified match in 24 hours, shown in `details.unmatched_lookups_per_day`.
+        Wait for the number of seconds in `Retry-After`.'
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: rate_limited
+              message: Too many requests. Try again shortly.
+              request_id: req_…
+    InternalError:
+      description: Something went wrong on our side. Nothing was charged. Retry with
+        the same Idempotency-Key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: internal_error
+              message: Something went wrong. Try again or contact support with the
+                request id.
+              request_id: req_…
+  examples:
+    ApplicationPullFull:
+      summary: Student with a verified passport, degree and IELTS
+      value:
+        request_id: req_b7c8d9e0f1a24b3c4d5e6f7a8b9c0d1e
+        pull_id: pul_7Hq2mX9vK3nB8cR1tY4wZ0aL
+        created_at: '2026-12-14T10:02:11Z'
+        expires_at: '2026-12-15T10:02:11Z'
+        abin: ABIN00000012
+        eduverified: true
+        via: api
+        reference: null
+        student:
+          full_name: Rahul Kumar Sharma
+          first_name: Rahul
+          last_name: Sharma
+          date_of_birth: '1998-04-23'
+          gender: male
+          country_of_citizenship: India
+          email: rahul.sharma@example.com
+          phone: '+919876543210'
+        omitted_fields: []
+        documents:
+        - id: doc_3Fk9pQ2wE7rT1yU6iO8aS5dG
+          type: passport
+          category: identity
+          label: Indian Passport
+          verification_method: source_verified
+          source: digilocker
+          verified_at: '2026-10-29T09:38:00Z'
+          fields:
+            name: Rahul Kumar Sharma
+            passport_number: P1234567
+            date_of_birth: '1998-04-23'
+            expiry_date: '2031-05-01'
+          report:
+            id: rep_9Lm2nB5vC8xZ1aS4dF7gH0jK
+            report_number: P1234567
+            issued_on: '2026-10-29'
+            valid_until: '2027-10-29'
+            verify_url: https://portal.eduverifi.com/verify/P1234567/
+            sha256: 3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b
+            download_url: https://portal.eduverifi.com/api/v1/application-pulls/pul_7Hq2mX9vK3nB8cR1tY4wZ0aL/reports/rep_9Lm2nB5vC8xZ1aS4dF7gH0jK?expires=1765707431&signature=…
+            download_url_expires_at: '2026-12-14T10:17:11Z'
+        - id: doc_8Gh1jK4lZ7xC0vB3nM6qW9eR
+          type: degree
+          category: education
+          label: Degree Verification
+          verification_method: officer_verified
+          source: manual
+          verified_at: '2026-11-02T14:05:00Z'
+          fields:
+            name: Rahul Kumar Sharma
+            register_number: KU2016BT0457
+            course: Bachelor of Technology
+            specialization: Computer Science
+            year_of_passing: '2020'
+            university: University of Kerala
+          report:
+            id: rep_2Qw5eR8tY1uI4oP7aS0dF3gH
+            report_number: KU2016BT0457
+            issued_on: '2026-11-02'
+            valid_until: '2027-11-02'
+            verify_url: https://portal.eduverifi.com/verify/KU2016BT0457/
+            sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+            download_url: https://portal.eduverifi.com/api/v1/application-pulls/pul_7Hq2mX9vK3nB8cR1tY4wZ0aL/reports/rep_2Qw5eR8tY1uI4oP7aS0dF3gH?expires=1765707431&signature=…
+            download_url_expires_at: '2026-12-14T10:17:11Z'
+        - id: doc_5Tr8yU1iO4pA7sD0fG3hJ6kL
+          type: ielts
+          category: english_test
+          label: IELTS
+          verification_method: source_verified
+          source: ielts
+          verified_at: '2026-11-05T11:20:00Z'
+          fields:
+            name: Rahul Kumar Sharma
+            trf_number: 25IN012345SHAR001A
+            test_date: '2025-09-13'
+            overall_band: '7.5'
+            listening_score: '8.0'
+            reading_score: '7.5'
+            writing_score: '6.5'
+            speaking_score: '7.5'
+          report:
+            id: rep_6Yh9uJ2iK5oL8pZ1xC4vB7nM
+            report_number: 25IN012345SHAR001A
+            issued_on: '2026-11-05'
+            valid_until: '2027-11-05'
+            verify_url: https://portal.eduverifi.com/verify/25IN012345SHAR001A/
+            sha256: 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+            download_url: https://portal.eduverifi.com/api/v1/application-pulls/pul_7Hq2mX9vK3nB8cR1tY4wZ0aL/reports/rep_6Yh9uJ2iK5oL8pZ1xC4vB7nM?expires=1765707431&signature=…
+            download_url_expires_at: '2026-12-14T10:17:11Z'

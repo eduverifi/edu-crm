@@ -1,7 +1,6 @@
-
 from django.shortcuts import get_object_or_404
-
-from rest_framework import generics, status
+from rest_framework import generics
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -26,10 +25,14 @@ class CourseListCreateAPIView(generics.ListCreateAPIView):
     ]
 
     def get_queryset(self):
-        return Course.objects.filter(
-            department__university__user=self.request.user,
-            department__university__status=University.Status.ACTIVE,
-        ).select_related("department").order_by("course_name")
+        return (
+            Course.objects.filter(
+                department__university__user=self.request.user,
+                department__university__status=University.Status.ACTIVE,
+            )
+            .select_related("department")
+            .order_by("course_name")
+        )
 
 
 class CourseDetailAPIView(generics.RetrieveUpdateAPIView):

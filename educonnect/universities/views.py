@@ -1,15 +1,16 @@
-
-from django.contrib.auth import authenticate, login
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import redirect, render
-
-from .forms import UniversityLoginForm
-from .models import University
-from django.contrib.auth import logout
-from django.views.decorators.http import require_POST
-from .decorators import university_required
 from django.contrib import messages
+from django.contrib.auth import authenticate
+from django.contrib.auth import login
+from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect
+from django.shortcuts import render
+from django.views.decorators.http import require_POST
+
+from .decorators import university_required
+from .forms import UniversityLoginForm
 from .forms import UniversityProfileForm
+from .models import University
 
 
 def university_login_view(request):
@@ -42,7 +43,6 @@ def university_login_view(request):
             )
 
             if user is not None:
-
                 # Check whether this user belongs to an active university.
                 university = University.objects.filter(
                     user=user,
@@ -76,6 +76,7 @@ def university_dashboard_view(request):
         "universities/dashboard.html",
         {"university": university},
     )
+
 
 @login_required(login_url="universities:login")
 @require_POST

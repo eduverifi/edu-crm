@@ -3,38 +3,35 @@ from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from rest_framework import status, viewsets
+from rest_framework import status
+from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from educonnect.agencies.models import Agency, get_user_agency, normalize_invite_code
+from educonnect.agencies.models import Agency
+from educonnect.agencies.models import get_user_agency
+from educonnect.agencies.models import normalize_invite_code
 from educonnect.universities.models import University
 
-from .models import (
-    EducationRecord,
-    EnglishTest,
-    Student,
-    StudentAgencyLink,
-    StudentIdentity,
-    WorkExperience,
-    normalize_identity_number,
-)
-from .permissions import (
-    UNIVERSITY_VISIBLE_APPLICATION_STATUSES,
-    IsAgent,
-    IsStudent,
-    IsStudentOrLinkedAgencyProfile,
-    IsStudentOrLinkedAgencyRecord,
-)
-from .serializers import (
-    EducationRecordSerializer,
-    EnglishTestSerializer,
-    StudentAgencyLinkSerializer,
-    StudentIdentitySerializer,
-    StudentSerializer,
-    WorkExperienceSerializer,
-)
+from .models import EducationRecord
+from .models import EnglishTest
+from .models import Student
+from .models import StudentAgencyLink
+from .models import StudentIdentity
+from .models import WorkExperience
+from .models import normalize_identity_number
+from .permissions import UNIVERSITY_VISIBLE_APPLICATION_STATUSES
+from .permissions import IsAgent
+from .permissions import IsStudent
+from .permissions import IsStudentOrLinkedAgencyProfile
+from .permissions import IsStudentOrLinkedAgencyRecord
+from .serializers import EducationRecordSerializer
+from .serializers import EnglishTestSerializer
+from .serializers import StudentAgencyLinkSerializer
+from .serializers import StudentIdentitySerializer
+from .serializers import StudentSerializer
+from .serializers import WorkExperienceSerializer
 
 
 class StudentViewSet(viewsets.ModelViewSet):
@@ -117,6 +114,88 @@ class StudentViewSet(viewsets.ModelViewSet):
         )
         return Response(list(agencies))
 
+    def _find_existing_student(self, email, doc_type, issuing_country, doc_number):
+        if email:
+            existing_student = Student.objects.filter(
+                Q(email_address__iexact=email) | Q(user__email__iexact=email),
+            ).first()
+            if existing_student:
+                return existing_student
+
+        if doc_number:
+            id_filters = Q(document_number__iexact=doc_number)
+            if doc_type:
+                id_filters &= Q(document_type__iexact=doc_type)
+            if issuing_country:
+                id_filters &= Q(issuing_country__iexact=issuing_country)
+            identity = (
+                StudentIdentity.objects.select_related("student")
+                .filter(id_filters)
+                .first()
+            )
+            if identity:
+                return identity.student
+        return None
+
+    def _handle_existing_student_link(self, request, agency, existing_student):
+        link = StudentAgencyLink.objects.filter(
+            student=existing_student,
+            agency=agency,
+        ).first()
+
+        if link and link.status == StudentAgencyLink.Status.APPROVED:
+            return Response(
+                {
+                    "action": "already_linked",
+                    "detail": "This student is already linked to your agency.",
+                    "link": StudentAgencyLinkSerializer(link).data,
+                },
+                status=status.HTTP_200_OK,
+            )
+        if link and link.status == StudentAgencyLink.Status.PENDING:
+            return Response(
+                {
+                    "action": "already_pending",
+                    "detail": "A link request is already pending student approval.",
+                    "link": StudentAgencyLinkSerializer(link).data,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        with transaction.atomic():
+            if link:
+                link.status = StudentAgencyLink.Status.PENDING
+                link.initiated_by = request.user
+                link.allow_submit_on_behalf = False
+                link.responded_at = None
+                link.save(
+                    update_fields=[
+                        "status",
+                        "initiated_by",
+                        "allow_submit_on_behalf",
+                        "responded_at",
+                        "updated_at",
+                    ],
+                )
+            else:
+                link = StudentAgencyLink.objects.create(
+                    student=existing_student,
+                    agency=agency,
+                    status=StudentAgencyLink.Status.PENDING,
+                    initiated_by=request.user,
+                )
+        return Response(
+            {
+                "action": "link_requested",
+                "detail": (
+                    "A student profile with those details already exists. "
+                    "A link request has been sent for student approval."
+                ),
+                "link": StudentAgencyLinkSerializer(link).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
     @action(
         detail=False,
         methods=["post"],
@@ -136,7 +215,9 @@ class StudentViewSet(viewsets.ModelViewSet):
         country = (request.data.get("country") or "").strip()
         doc_type = (request.data.get("document_type") or "").strip().upper()
         issuing_country = (request.data.get("issuing_country") or "").strip()
-        doc_number = normalize_identity_number(request.data.get("document_number") or "")
+        doc_number = normalize_identity_number(
+            request.data.get("document_number") or "",
+        )
 
         if not email and not doc_number:
             return Response(
@@ -159,83 +240,17 @@ class StudentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        existing_student = None
-        if email:
-            existing_student = Student.objects.filter(
-                Q(email_address__iexact=email) | Q(user__email__iexact=email),
-            ).first()
-
-        if not existing_student and doc_number:
-            id_filters = Q(document_number__iexact=doc_number)
-            if doc_type:
-                id_filters &= Q(document_type__iexact=doc_type)
-            if issuing_country:
-                id_filters &= Q(issuing_country__iexact=issuing_country)
-            identity = (
-                StudentIdentity.objects.select_related("student")
-                .filter(id_filters)
-                .first()
-            )
-            if identity:
-                existing_student = identity.student
-
+        existing_student = self._find_existing_student(
+            email,
+            doc_type,
+            issuing_country,
+            doc_number,
+        )
         if existing_student:
-            link = StudentAgencyLink.objects.filter(
-                student=existing_student,
-                agency=agency,
-            ).first()
-
-            if link and link.status == StudentAgencyLink.Status.APPROVED:
-                return Response(
-                    {
-                        "action": "already_linked",
-                        "detail": "This student is already linked to your agency.",
-                        "link": StudentAgencyLinkSerializer(link).data,
-                    },
-                    status=status.HTTP_200_OK,
-                )
-            if link and link.status == StudentAgencyLink.Status.PENDING:
-                return Response(
-                    {
-                        "action": "already_pending",
-                        "detail": "A link request is already pending student approval.",
-                        "link": StudentAgencyLinkSerializer(link).data,
-                    },
-                    status=status.HTTP_200_OK,
-                )
-
-            with transaction.atomic():
-                if link:
-                    link.status = StudentAgencyLink.Status.PENDING
-                    link.initiated_by = request.user
-                    link.allow_submit_on_behalf = False
-                    link.responded_at = None
-                    link.save(
-                        update_fields=[
-                            "status",
-                            "initiated_by",
-                            "allow_submit_on_behalf",
-                            "responded_at",
-                            "updated_at",
-                        ],
-                    )
-                else:
-                    link = StudentAgencyLink.objects.create(
-                        student=existing_student,
-                        agency=agency,
-                        status=StudentAgencyLink.Status.PENDING,
-                        initiated_by=request.user,
-                    )
-            return Response(
-                {
-                    "action": "link_requested",
-                    "detail": (
-                        "A student profile with those details already exists. "
-                        "A link request has been sent for student approval."
-                    ),
-                    "link": StudentAgencyLinkSerializer(link).data,
-                },
-                status=status.HTTP_201_CREATED,
+            return self._handle_existing_student_link(
+                request,
+                agency,
+                existing_student,
             )
 
         if not first_name:
@@ -284,7 +299,10 @@ class StudentViewSet(viewsets.ModelViewSet):
             {
                 "action": "created_and_linked",
                 "detail": "New student profile created and linked to your agency.",
-                "student": StudentSerializer(new_student, context={"request": request}).data,
+                "student": StudentSerializer(
+                    new_student,
+                    context={"request": request},
+                ).data,
                 "link": StudentAgencyLinkSerializer(link).data,
             },
             status=status.HTTP_201_CREATED,
@@ -300,7 +318,10 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        qs = StudentAgencyLink.objects.select_related("student", "agency").prefetch_related(
+        qs = StudentAgencyLink.objects.select_related(
+            "student",
+            "agency",
+        ).prefetch_related(
             "student__documents",
             "student__applications",
         )
@@ -321,7 +342,9 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
 
         is_student = request.user.role == "STUDENT"
         target_status = (
-            StudentAgencyLink.Status.APPROVED if is_student else StudentAgencyLink.Status.PENDING
+            StudentAgencyLink.Status.APPROVED
+            if is_student
+            else StudentAgencyLink.Status.PENDING
         )
         responded_at = timezone.now() if is_student else None
         allow_submit = (
@@ -330,7 +353,10 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
             else False
         )
 
-        existing = StudentAgencyLink.objects.filter(student=student, agency=agency).first()
+        existing = StudentAgencyLink.objects.filter(
+            student=student,
+            agency=agency,
+        ).first()
         if existing:
             existing.status = target_status
             existing.initiated_by = request.user
@@ -375,7 +401,10 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
         if request.user.role == "STUDENT":
             link.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
-        if request.user.role == "AGENT" and link.status == StudentAgencyLink.Status.PENDING:
+        if (
+            request.user.role == "AGENT"
+            and link.status == StudentAgencyLink.Status.PENDING
+        ):
             link.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
         return Response(status=status.HTTP_403_FORBIDDEN)
@@ -401,7 +430,10 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if action_name in {"approve", "reject"} and link.status != StudentAgencyLink.Status.PENDING:
+        if (
+            action_name in {"approve", "reject"}
+            and link.status != StudentAgencyLink.Status.PENDING
+        ):
             return Response(
                 {"detail": "Only pending link requests can be approved or rejected."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -415,13 +447,23 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
         link.status = next_status
         link.responded_at = timezone.now()
         if action_name == "approve":
-            link.allow_submit_on_behalf = bool(request.data.get("allow_submit_on_behalf", False))
+            link.allow_submit_on_behalf = bool(
+                request.data.get("allow_submit_on_behalf", False),
+            )
         elif action_name in {"reject", "revoke"}:
             link.allow_submit_on_behalf = False
         link.save(
-            update_fields=["status", "allow_submit_on_behalf", "responded_at", "updated_at"],
+            update_fields=[
+                "status",
+                "allow_submit_on_behalf",
+                "responded_at",
+                "updated_at",
+            ],
         )
-        return Response(StudentAgencyLinkSerializer(link).data, status=status.HTTP_200_OK)
+        return Response(
+            StudentAgencyLinkSerializer(link).data,
+            status=status.HTTP_200_OK,
+        )
 
     @action(
         detail=False,
@@ -454,7 +496,10 @@ class StudentAgencyLinkViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        existing = StudentAgencyLink.objects.filter(student=student, agency=agency).first()
+        existing = StudentAgencyLink.objects.filter(
+            student=student,
+            agency=agency,
+        ).first()
         if existing and existing.status == StudentAgencyLink.Status.APPROVED:
             return Response(
                 {"detail": f"You are already connected to {agency.name}."},

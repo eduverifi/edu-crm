@@ -1,6 +1,8 @@
 from django.db.models import Q
 
-from educonnect.students.models import Student, StudentIdentity, normalize_identity_number
+from educonnect.students.models import Student
+from educonnect.students.models import StudentIdentity
+from educonnect.students.models import normalize_identity_number
 
 from .models import Application
 
@@ -57,6 +59,49 @@ def find_cross_profile_duplicate(student, course, intake, exclude_app_id=None):
     return qs.first()
 
 
+def _student_emails(student):
+    return {
+        value.strip().lower()
+        for value in (
+            student.email_address,
+            getattr(student.user, "email", "") if student.user_id else "",
+        )
+        if value and value.strip()
+    }
+
+
+def _student_name_dob_key(student):
+    if not (student.first_name and student.last_name and student.date_of_birth):
+        return None
+    return (
+        student.first_name.strip().lower(),
+        student.last_name.strip().lower(),
+        str(student.date_of_birth),
+    )
+
+
+def _index_duplicate_groups(apps):
+    email_groups = {}
+    id_number_groups = {}
+    name_dob_groups = {}
+
+    for app in apps:
+        student = app.student
+        for email in _student_emails(student):
+            email_groups.setdefault(email, set()).add(student.id)
+
+        for identity in student.identity_documents.all():
+            norm = normalize_identity_number(identity.document_number)
+            if norm:
+                id_number_groups.setdefault(norm, set()).add(student.id)
+
+        key = _student_name_dob_key(student)
+        if key:
+            name_dob_groups.setdefault(key, set()).add(student.id)
+
+    return email_groups, id_number_groups, name_dob_groups
+
+
 def compute_university_duplicate_signals(university_id):
     """
     Layer 3 university queue check: flag applications at the same university whose
@@ -66,7 +111,14 @@ def compute_university_duplicate_signals(university_id):
     if not university_id:
         return {}
 
-    visible_statuses = {"submitted", "under_review", "more_info", "waitlisted", "accepted", "rejected"}
+    visible_statuses = {
+        "submitted",
+        "under_review",
+        "more_info",
+        "waitlisted",
+        "accepted",
+        "rejected",
+    }
     apps = list(
         Application.objects.filter(
             university_id=university_id,
@@ -77,66 +129,34 @@ def compute_university_duplicate_signals(university_id):
         .prefetch_related("student__identity_documents"),
     )
 
-    email_groups = {}
-    id_number_groups = {}
-    name_dob_groups = {}
-
-    for app in apps:
-        student = app.student
-        emails = {
-            value.strip().lower()
-            for value in (
-                student.email_address,
-                getattr(student.user, "email", "") if student.user_id else "",
-            )
-            if value and value.strip()
-        }
-        for email in emails:
-            email_groups.setdefault(email, set()).add(student.id)
-
-        for identity in student.identity_documents.all():
-            norm = normalize_identity_number(identity.document_number)
-            if norm:
-                id_number_groups.setdefault(norm, set()).add(student.id)
-
-        if student.first_name and student.last_name and student.date_of_birth:
-            key = (
-                student.first_name.strip().lower(),
-                student.last_name.strip().lower(),
-                str(student.date_of_birth),
-            )
-            name_dob_groups.setdefault(key, set()).add(student.id)
+    email_groups, id_number_groups, name_dob_groups = _index_duplicate_groups(apps)
 
     signals_by_app = {}
     for app in apps:
         student = app.student
         signals = []
 
-        emails = {
-            value.strip().lower()
-            for value in (
-                student.email_address,
-                getattr(student.user, "email", "") if student.user_id else "",
-            )
-            if value and value.strip()
-        }
-        if any(len(email_groups.get(email, set())) > 1 for email in emails):
+        if any(
+            len(email_groups.get(email, set())) > 1
+            for email in _student_emails(student)
+        ):
             signals.append("Matching email across student profiles")
 
-        for identity in student.identity_documents.all():
-            norm = normalize_identity_number(identity.document_number)
-            if norm and len(id_number_groups.get(norm, set())) > 1:
-                signals.append("Matching identity number across student profiles")
-                break
-
-        if student.first_name and student.last_name and student.date_of_birth:
-            key = (
-                student.first_name.strip().lower(),
-                student.last_name.strip().lower(),
-                str(student.date_of_birth),
+        has_matching_id = any(
+            norm and len(id_number_groups.get(norm, set())) > 1
+            for norm in (
+                normalize_identity_number(identity.document_number)
+                for identity in student.identity_documents.all()
             )
-            if len(name_dob_groups.get(key, set())) > 1:
-                signals.append("Matching name and date of birth across student profiles")
+        )
+        if has_matching_id:
+            signals.append("Matching identity number across student profiles")
+
+        key = _student_name_dob_key(student)
+        if key and len(name_dob_groups.get(key, set())) > 1:
+            signals.append(
+                "Matching name and date of birth across student profiles",
+            )
 
         if signals:
             signals_by_app[app.id] = signals

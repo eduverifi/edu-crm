@@ -1,9 +1,11 @@
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import SAFE_METHODS
+from rest_framework.permissions import BasePermission
 
 from educonnect.agencies.models import get_user_agency
 from educonnect.universities.models import University
 
-from .models import Student, StudentAgencyLink
+from .models import Student
+from .models import StudentAgencyLink
 
 UNIVERSITY_VISIBLE_APPLICATION_STATUSES = {
     "submitted",
@@ -42,7 +44,7 @@ class IsStudent(BasePermission):
         return bool(
             request.user
             and request.user.is_authenticated
-            and request.user.role == "STUDENT"
+            and request.user.role == "STUDENT",
         )
 
 
@@ -56,7 +58,7 @@ class IsAgent(BasePermission):
 class IsStudentOrLinkedAgencyProfile(BasePermission):
     """
     - STUDENT: read and update own profile (no create/delete).
-    - AGENT (active Agency member): read APPROVED linked students only (cannot edit student details).
+    - AGENT (active Agency member): read APPROVED linked students only (cannot edit).
     - UNIVERSITY: read profiles of students with submitted+ applications to them.
     - ADMIN: no access to individual student profiles.
     """
@@ -80,10 +82,16 @@ class IsStudentOrLinkedAgencyProfile(BasePermission):
     def has_object_permission(self, request, view, obj):
         user = request.user
         if user.role == "STUDENT":
-            return obj.user_id == user.id and request.method in (*SAFE_METHODS, "PUT", "PATCH")
+            return obj.user_id == user.id and request.method in (
+                *SAFE_METHODS,
+                "PUT",
+                "PATCH",
+            )
 
         if user.role == "AGENT":
-            return is_approved_linked_agency(user, obj) and request.method in SAFE_METHODS
+            return (
+                is_approved_linked_agency(user, obj) and request.method in SAFE_METHODS
+            )
 
         if user.role == "UNIVERSITY" and request.method in SAFE_METHODS:
             return university_can_view_student(user, obj)
@@ -94,7 +102,7 @@ class IsStudentOrLinkedAgencyProfile(BasePermission):
 class IsStudentOrLinkedAgencyRecord(BasePermission):
     """
     - STUDENT: manage own identity, English test, education, and work records.
-    - AGENT (active Agency member): read-only access to APPROVED linked students' records.
+    - AGENT (active Agency member): read-only access to APPROVED linked students.
     - UNIVERSITY: read records of students with submitted+ applications to them.
     - ADMIN: no access to individual student records.
     """
@@ -123,7 +131,10 @@ class IsStudentOrLinkedAgencyRecord(BasePermission):
             return student.user_id == user.id
 
         if user.role == "AGENT":
-            return is_approved_linked_agency(user, student) and request.method in SAFE_METHODS
+            return (
+                is_approved_linked_agency(user, student)
+                and request.method in SAFE_METHODS
+            )
 
         if user.role == "UNIVERSITY" and request.method in SAFE_METHODS:
             return university_can_view_student(user, student)

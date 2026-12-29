@@ -1,0 +1,40 @@
+$kind: http-example
+name: The report PDF.
+request:
+  url: "{{baseUrl}}/application-pulls/:pull_id/reports/:report_id?expires=139&signature=string"
+  method: GET
+  headers:
+    - key: Accept
+      value: application/pdf
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  queryParams:
+    expires: "139"
+    signature: string
+  pathVariables:
+    pull_id: pul_jOeQFJVqRUnrwyQqJVGK
+    report_id: rep_55s02ZamSa8VEt0k9kauendRp
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: application/pdf
+    - key: Content-Disposition
+      value: attachment; filename="EduVerifi_Report_ABIN00000012_P1234567.pdf"
+      disabled: false
+      description: ""
+      $type: string
+  body:
+    type: text
+    content: string
+    $type: |-
+      {
+        "type": "string",
+        "format": "binary"
+      }
+order: 1000

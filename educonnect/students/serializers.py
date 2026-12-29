@@ -4,17 +4,16 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from educonnect.agencies.models import Agency, get_user_agency
+from educonnect.agencies.models import Agency
+from educonnect.agencies.models import get_user_agency
 
-from .models import (
-    EducationRecord,
-    EnglishTest,
-    Student,
-    StudentAgencyLink,
-    StudentIdentity,
-    WorkExperience,
-    normalize_identity_number,
-)
+from .models import EducationRecord
+from .models import EnglishTest
+from .models import Student
+from .models import StudentAgencyLink
+from .models import StudentIdentity
+from .models import WorkExperience
+from .models import normalize_identity_number
 from .permissions import is_approved_linked_agency
 
 
@@ -36,7 +35,11 @@ class _StudentOwnedSerializerMixin:
             requested_student = attrs.get("student")
             if requested_student and requested_student.id != student_profile.id:
                 raise serializers.ValidationError(
-                    {"student": "You can only manage records for your own student profile."},
+                    {
+                        "student": (
+                            "You can only manage records for your own student profile."
+                        ),
+                    },
                 )
             attrs["student"] = student_profile
             return attrs
@@ -47,7 +50,11 @@ class _StudentOwnedSerializerMixin:
                 raise serializers.ValidationError({"student": "Student is required."})
             if not is_approved_linked_agency(user, student):
                 raise serializers.ValidationError(
-                    {"student": "You can only manage records for approved linked students."},
+                    {
+                        "student": (
+                            "You can only manage records for approved linked students."
+                        ),
+                    },
                 )
             return attrs
 
@@ -63,10 +70,16 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
     agency_email = serializers.EmailField(source="agency.contact_email", read_only=True)
     agency_country = serializers.CharField(source="agency.country", read_only=True)
     agency_city = serializers.CharField(source="agency.city", read_only=True)
-    agency_invite_code = serializers.CharField(source="agency.invite_code", read_only=True)
+    agency_invite_code = serializers.CharField(
+        source="agency.invite_code",
+        read_only=True,
+    )
     agency_status = serializers.CharField(source="agency.status", read_only=True)
     student_name = serializers.SerializerMethodField()
-    student_email = serializers.EmailField(source="student.email_address", read_only=True)
+    student_email = serializers.EmailField(
+        source="student.email_address",
+        read_only=True,
+    )
     pending_documents_count = serializers.SerializerMethodField()
     applications_count = serializers.SerializerMethodField()
     latest_application_status = serializers.SerializerMethodField()
@@ -141,7 +154,8 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
 
     def validate_agency(self, value):
         if value and value.status != Agency.Status.ACTIVE:
-            raise serializers.ValidationError("Selected agency is not active.")
+            msg = "Selected agency is not active."
+            raise serializers.ValidationError(msg)
         return value
 
     def validate(self, attrs):
@@ -187,6 +201,9 @@ class StudentAgencyLinkSerializer(serializers.ModelSerializer):
 
 
 PHONE_DIGITS_RE = re.compile(r"^\+?[\d\s().-]{7,25}$")
+MIN_PHONE_DIGITS = 7
+MAX_PHONE_DIGITS = 15
+MIN_BIRTH_YEAR = 1900
 PROFILE_REQUIRED_FIELDS = (
     ("first_name", "First name is required."),
     ("last_name", "Last name is required."),
@@ -204,9 +221,18 @@ PROFILE_REQUIRED_FIELDS = (
     ("country_of_current_residence", "Current country of residence is required."),
 )
 EMERGENCY_CONTACT_FIELDS = (
-    ("emergency_contact_name", "Emergency contact name is required when adding emergency contact details."),
-    ("emergency_contact_relationship", "Relationship is required when adding emergency contact details."),
-    ("emergency_contact_phone_number", "Emergency contact phone is required when adding emergency contact details."),
+    (
+        "emergency_contact_name",
+        "Emergency contact name is required when adding emergency contact details.",
+    ),
+    (
+        "emergency_contact_relationship",
+        "Relationship is required when adding emergency contact details.",
+    ),
+    (
+        "emergency_contact_phone_number",
+        "Emergency contact phone is required when adding emergency contact details.",
+    ),
 )
 
 
@@ -219,10 +245,11 @@ def _validate_phone_value(value: str, label: str) -> str:
     if not cleaned:
         return ""
     digits = re.sub(r"\D", "", cleaned)
-    if not PHONE_DIGITS_RE.match(cleaned) or not 7 <= len(digits) <= 15:
-        raise serializers.ValidationError(
-            f"Enter a valid {label.lower()} (7 to 15 digits).",
-        )
+    if not PHONE_DIGITS_RE.match(cleaned) or not (
+        MIN_PHONE_DIGITS <= len(digits) <= MAX_PHONE_DIGITS
+    ):
+        msg = f"Enter a valid {label.lower()} (7 to 15 digits)."
+        raise serializers.ValidationError(msg)
     return cleaned
 
 
@@ -244,9 +271,8 @@ class StudentSerializer(serializers.ModelSerializer):
             if self.instance is not None:
                 dup_qs = dup_qs.exclude(pk=self.instance.pk)
             if dup_qs.exists():
-                raise serializers.ValidationError(
-                    "A student profile with this email address already exists.",
-                )
+                msg = "A student profile with this email address already exists."
+                raise serializers.ValidationError(msg)
         return cleaned
 
     def validate_date_of_birth(self, value):
@@ -254,9 +280,11 @@ class StudentSerializer(serializers.ModelSerializer):
             return value
         today = timezone.localdate()
         if value >= today:
-            raise serializers.ValidationError("Date of birth must be in the past.")
-        if value.year < 1900:
-            raise serializers.ValidationError("Enter a valid date of birth.")
+            msg = "Date of birth must be in the past."
+            raise serializers.ValidationError(msg)
+        if value.year < MIN_BIRTH_YEAR:
+            msg = "Enter a valid date of birth."
+            raise serializers.ValidationError(msg)
         return value
 
     def validate_mobile_number(self, value):
@@ -268,54 +296,86 @@ class StudentSerializer(serializers.ModelSerializer):
     def validate_emergency_contact_phone_number(self, value):
         return _validate_phone_value(value, "emergency contact phone number")
 
-    def validate(self, attrs):
-        allow_minimal = bool(self.context.get("allow_minimal_onboard"))
-        errors = {}
+    def _merged_attr(self, attrs, field_name):
+        if field_name in attrs:
+            return attrs[field_name]
+        if self.instance is not None:
+            return getattr(self.instance, field_name, None)
+        return None
 
-        def merged(field_name):
-            if field_name in attrs:
-                return attrs[field_name]
-            return getattr(self.instance, field_name, None) if self.instance is not None else None
-
-        if not allow_minimal:
-            if not self.partial:
-                for field_name, message in PROFILE_REQUIRED_FIELDS:
-                    if _is_blank(merged(field_name)):
-                        errors[field_name] = message
-            else:
-                for field_name, message in PROFILE_REQUIRED_FIELDS:
-                    if field_name in attrs and _is_blank(attrs[field_name]):
-                        errors[field_name] = message
-
-        # Conditional Step 2: Emergency contact fields (required together once any is entered)
-        emergency_values = {f: merged(f) for f, _ in EMERGENCY_CONTACT_FIELDS}
-        if any(not _is_blank(v) for v in emergency_values.values()):
-            if not self.partial or any(f in attrs for f, _ in EMERGENCY_CONTACT_FIELDS):
-                for field_name, message in EMERGENCY_CONTACT_FIELDS:
-                    if _is_blank(emergency_values[field_name]):
-                        errors.setdefault(field_name, message)
-
-        # Conditional Step 3: English test & visa details
-        applicant_type = merged("applicant_type")
-        if applicant_type == Student.ApplicantType.INTERNATIONAL and merged("has_taken_english_test") is None:
-            if not allow_minimal and (not self.partial or "applicant_type" in attrs or "has_taken_english_test" in attrs):
-                errors.setdefault(
-                    "has_taken_english_test",
-                    "Please specify whether an international applicant has taken an English test.",
-                )
-
-        citizenship_status = (merged("citizenship_status") or "").strip()
-        current_visa_type = (merged("current_visa_type") or "").strip()
-        visa_grant_number = (merged("visa_grant_number") or "").strip()
-        visa_expiry_date = merged("visa_expiry_date")
-
-        visa_required = (
-            citizenship_status == "Temporary Visa Holder"
-            or bool(current_visa_type or visa_grant_number or visa_expiry_date)
+    def _validate_required_profile_fields(self, attrs, errors):
+        if not self.partial:
+            errors.update(
+                {
+                    field_name: message
+                    for field_name, message in PROFILE_REQUIRED_FIELDS
+                    if _is_blank(self._merged_attr(attrs, field_name))
+                },
+            )
+            return
+        errors.update(
+            {
+                field_name: message
+                for field_name, message in PROFILE_REQUIRED_FIELDS
+                if field_name in attrs and _is_blank(attrs[field_name])
+            },
         )
-        if visa_required and (not self.partial or any(
-            k in attrs for k in ("citizenship_status", "current_visa_type", "visa_grant_number", "visa_expiry_date")
-        )):
+
+    def _validate_emergency_contact(self, attrs, errors):
+        emergency_values = {
+            f: self._merged_attr(attrs, f) for f, _ in EMERGENCY_CONTACT_FIELDS
+        }
+        has_any = any(not _is_blank(v) for v in emergency_values.values())
+        if not has_any:
+            return
+        if self.partial and not any(f in attrs for f, _ in EMERGENCY_CONTACT_FIELDS):
+            return
+        for field_name, message in EMERGENCY_CONTACT_FIELDS:
+            if _is_blank(emergency_values[field_name]):
+                errors.setdefault(field_name, message)
+
+    def _validate_english_and_visa(self, attrs, errors, *, allow_minimal: bool):
+        applicant_type = self._merged_attr(attrs, "applicant_type")
+        english_needed = (
+            applicant_type == Student.ApplicantType.INTERNATIONAL
+            and self._merged_attr(attrs, "has_taken_english_test") is None
+            and not allow_minimal
+            and (
+                not self.partial
+                or "applicant_type" in attrs
+                or "has_taken_english_test" in attrs
+            )
+        )
+        if english_needed:
+            errors.setdefault(
+                "has_taken_english_test",
+                (
+                    "Please specify whether an international applicant has taken "
+                    "an English test."
+                ),
+            )
+
+        citizenship_status = (
+            self._merged_attr(attrs, "citizenship_status") or ""
+        ).strip()
+        current_visa_type = (
+            self._merged_attr(attrs, "current_visa_type") or ""
+        ).strip()
+        visa_grant_number = (
+            self._merged_attr(attrs, "visa_grant_number") or ""
+        ).strip()
+        visa_expiry_date = self._merged_attr(attrs, "visa_expiry_date")
+
+        visa_fields = (
+            "citizenship_status",
+            "current_visa_type",
+            "visa_grant_number",
+            "visa_expiry_date",
+        )
+        visa_required = citizenship_status == "Temporary Visa Holder" or bool(
+            current_visa_type or visa_grant_number or visa_expiry_date,
+        )
+        if visa_required and (not self.partial or any(k in attrs for k in visa_fields)):
             if not current_visa_type:
                 errors.setdefault(
                     "current_visa_type",
@@ -327,13 +387,20 @@ class StudentSerializer(serializers.ModelSerializer):
                     "Visa expiry date is required when holding or entering a visa.",
                 )
 
-        dob = merged("date_of_birth")
+        dob = self._merged_attr(attrs, "date_of_birth")
         if dob and visa_expiry_date and visa_expiry_date <= dob:
             errors.setdefault(
                 "visa_expiry_date",
                 "Visa expiry date must be after date of birth.",
             )
 
+    def validate(self, attrs):
+        allow_minimal = bool(self.context.get("allow_minimal_onboard"))
+        errors = {}
+        if not allow_minimal:
+            self._validate_required_profile_fields(attrs, errors)
+        self._validate_emergency_contact(attrs, errors)
+        self._validate_english_and_visa(attrs, errors, allow_minimal=allow_minimal)
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
@@ -350,7 +417,9 @@ class StudentSerializer(serializers.ModelSerializer):
         return StudentAgencyLinkSerializer(links, many=True).data
 
     def get_has_linked_agency(self, obj):
-        return obj.agency_links.filter(status=StudentAgencyLink.Status.APPROVED).exists()
+        return obj.agency_links.filter(
+            status=StudentAgencyLink.Status.APPROVED,
+        ).exists()
 
     def get_has_primary_identity(self, obj):
         return (
@@ -364,18 +433,18 @@ class StudentSerializer(serializers.ModelSerializer):
             and (obj.last_name or "").strip()
             and obj.date_of_birth is not None
             and (obj.gender or "").strip()
-            and (obj.country_of_birth or "").strip()
+            and (obj.country_of_birth or "").strip(),
         )
         has_contact = bool(
             (obj.email_address or "").strip()
             and (obj.mobile_number or "").strip()
             and (obj.correspondence_address or "").strip()
             and (obj.city or "").strip()
-            and (obj.country or "").strip()
+            and (obj.country or "").strip(),
         )
-        visa_ok = (
-            obj.citizenship_status != "Temporary Visa Holder"
-            or (bool((obj.current_visa_type or "").strip()) and obj.visa_expiry_date is not None)
+        visa_ok = obj.citizenship_status != "Temporary Visa Holder" or (
+            bool((obj.current_visa_type or "").strip())
+            and obj.visa_expiry_date is not None
         )
         english_flag_ok = (
             obj.applicant_type != Student.ApplicantType.INTERNATIONAL
@@ -387,7 +456,7 @@ class StudentSerializer(serializers.ModelSerializer):
             and (obj.country_of_citizenship or "").strip()
             and (obj.country_of_current_residence or "").strip()
             and visa_ok
-            and english_flag_ok
+            and english_flag_ok,
         )
         has_identity = (
             obj.identity_documents.exists()
@@ -397,10 +466,19 @@ class StudentSerializer(serializers.ModelSerializer):
         has_education = obj.education_records.exists()
         has_documents = obj.documents.exists()
         has_identity_doc = has_identity
-        has_education_doc = has_education or obj.documents.filter(
-            document_category__in=["EDUCATION", "SECONDARY_EDUCATION", "TERTIARY_EDUCATION"],
+        has_education_doc = (
+            has_education
+            or obj.documents.filter(
+                document_category__in=[
+                    "EDUCATION",
+                    "SECONDARY_EDUCATION",
+                    "TERTIARY_EDUCATION",
+                ],
+            ).exists()
+        )
+        has_verified_document = obj.documents.filter(
+            verification_status="VERIFIED",
         ).exists()
-        has_verified_document = obj.documents.filter(verification_status="VERIFIED").exists()
         return {
             "profile": has_personal and has_contact and has_citizenship,
             "identity": has_identity,
@@ -413,7 +491,10 @@ class StudentSerializer(serializers.ModelSerializer):
         }
 
 
-class StudentIdentitySerializer(_StudentOwnedSerializerMixin, serializers.ModelSerializer):
+class StudentIdentitySerializer(
+    _StudentOwnedSerializerMixin,
+    serializers.ModelSerializer,
+):
     student = serializers.PrimaryKeyRelatedField(
         queryset=Student.objects.all(),
         required=False,
@@ -436,21 +517,33 @@ class StudentIdentitySerializer(_StudentOwnedSerializerMixin, serializers.ModelS
     def validate(self, attrs):
         attrs = self._resolve_student_for_request(attrs)
         doc_type = (
-            attrs.get("document_type", getattr(self.instance, "document_type", "")) or ""
-        ).strip().upper()
+            (
+                attrs.get("document_type", getattr(self.instance, "document_type", ""))
+                or ""
+            )
+            .strip()
+            .upper()
+        )
         issuing_country = (
-            attrs.get("issuing_country", getattr(self.instance, "issuing_country", "")) or ""
+            attrs.get("issuing_country", getattr(self.instance, "issuing_country", ""))
+            or ""
         ).strip()
         doc_number = normalize_identity_number(
             attrs.get("document_number", getattr(self.instance, "document_number", "")),
         )
 
         if not doc_type:
-            raise serializers.ValidationError({"document_type": "Document type is required."})
+            raise serializers.ValidationError(
+                {"document_type": "Document type is required."},
+            )
         if not doc_number:
-            raise serializers.ValidationError({"document_number": "Document number is required."})
+            raise serializers.ValidationError(
+                {"document_number": "Document number is required."},
+            )
         if doc_type == "PASSPORT" and not issuing_country:
-            raise serializers.ValidationError({"issuing_country": "Issuing country is required for a passport."})
+            raise serializers.ValidationError(
+                {"issuing_country": "Issuing country is required for a passport."},
+            )
 
         dob_on_doc = attrs.get(
             "date_of_birth_on_document",
@@ -458,7 +551,11 @@ class StudentIdentitySerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         )
         if dob_on_doc and dob_on_doc >= timezone.localdate():
             raise serializers.ValidationError(
-                {"date_of_birth_on_document": "Date of birth on document must be in the past."},
+                {
+                    "date_of_birth_on_document": (
+                        "Date of birth on document must be in the past."
+                    ),
+                },
             )
 
         issue_date = attrs.get(
@@ -471,7 +568,11 @@ class StudentIdentitySerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         )
         if issue_date and expiry_date and expiry_date <= issue_date:
             raise serializers.ValidationError(
-                {"document_expiry_date": "Document expiry date must be after issue date."},
+                {
+                    "document_expiry_date": (
+                        "Document expiry date must be after issue date."
+                    ),
+                },
             )
 
         attrs["document_type"] = doc_type
@@ -542,15 +643,23 @@ class EnglishTestSerializer(_StudentOwnedSerializerMixin, serializers.ModelSeria
     def validate(self, attrs):
         attrs = self._resolve_student_for_request(attrs)
         test_type = (
-            attrs.get("english_test_type", getattr(self.instance, "english_test_type", "")) or ""
+            attrs.get(
+                "english_test_type",
+                getattr(self.instance, "english_test_type", ""),
+            )
+            or ""
         ).strip()
         if not test_type:
-            raise serializers.ValidationError({"english_test_type": "English test type is required."})
+            raise serializers.ValidationError(
+                {"english_test_type": "English test type is required."},
+            )
         attrs["english_test_type"] = test_type
 
         test_date = attrs.get("test_date", getattr(self.instance, "test_date", None))
         if test_date and test_date > timezone.localdate():
-            raise serializers.ValidationError({"test_date": "Test date cannot be in the future."})
+            raise serializers.ValidationError(
+                {"test_date": "Test date cannot be in the future."},
+            )
 
         for score_field in (
             "overall_score",
@@ -561,11 +670,16 @@ class EnglishTestSerializer(_StudentOwnedSerializerMixin, serializers.ModelSeria
         ):
             score_val = attrs.get(score_field)
             if score_val is not None and score_val < 0:
-                raise serializers.ValidationError({score_field: "Score cannot be negative."})
+                raise serializers.ValidationError(
+                    {score_field: "Score cannot be negative."},
+                )
         return attrs
 
 
-class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelSerializer):
+class EducationRecordSerializer(
+    _StudentOwnedSerializerMixin,
+    serializers.ModelSerializer,
+):
     student = serializers.PrimaryKeyRelatedField(
         queryset=Student.objects.all(),
         required=False,
@@ -576,17 +690,62 @@ class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         fields = "__all__"
         read_only_fields = ("id", "created_at", "updated_at")
 
+    SECONDARY_LEVELS = {
+        EducationRecord.EducationLevel.SECONDARY,
+        EducationRecord.EducationLevel.SSLC,
+        EducationRecord.EducationLevel.HIGHER_SECONDARY,
+    }
+    TERTIARY_LEVELS = {
+        EducationRecord.EducationLevel.CERTIFICATE,
+        EducationRecord.EducationLevel.DIPLOMA,
+        EducationRecord.EducationLevel.UNDERGRADUATE,
+        EducationRecord.EducationLevel.POSTGRADUATE,
+        EducationRecord.EducationLevel.DOCTORAL,
+        EducationRecord.EducationLevel.TERTIARY,
+    }
+
+    def _validate_institution_fields(self, level, school_name, institution_name):
+        if not level:
+            raise serializers.ValidationError(
+                {"education_level": "Education level is required."},
+            )
+        if level in self.SECONDARY_LEVELS and not school_name:
+            raise serializers.ValidationError(
+                {"school_name": "School name is required."},
+            )
+        if level in self.TERTIARY_LEVELS and not institution_name:
+            raise serializers.ValidationError(
+                {"institution_name": "Institution name is required."},
+            )
+        if level == EducationRecord.EducationLevel.OTHER and not (
+            institution_name or school_name
+        ):
+            raise serializers.ValidationError(
+                {"institution_name": "Institution or school name is required."},
+            )
+
     def validate(self, attrs):
         attrs = self._resolve_student_for_request(attrs)
-        level = attrs.get("education_level", getattr(self.instance, "education_level", ""))
+        level = attrs.get(
+            "education_level",
+            getattr(self.instance, "education_level", ""),
+        )
         school_name = (
             attrs.get("school_name", getattr(self.instance, "school_name", "")) or ""
         ).strip()
         institution_name = (
-            attrs.get("institution_name", getattr(self.instance, "institution_name", "")) or ""
+            attrs.get(
+                "institution_name",
+                getattr(self.instance, "institution_name", ""),
+            )
+            or ""
         ).strip()
         qualification = (
-            attrs.get("qualification_name", getattr(self.instance, "qualification_name", "")) or ""
+            attrs.get(
+                "qualification_name",
+                getattr(self.instance, "qualification_name", ""),
+            )
+            or ""
         ).strip()
 
         if "school_name" in attrs:
@@ -596,35 +755,15 @@ class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         if "qualification_name" in attrs:
             attrs["qualification_name"] = qualification
 
-        if level in {
-            EducationRecord.EducationLevel.SECONDARY,
-            EducationRecord.EducationLevel.SSLC,
-            EducationRecord.EducationLevel.HIGHER_SECONDARY,
-        } and not school_name and institution_name:
+        if level in self.SECONDARY_LEVELS and not school_name and institution_name:
             school_name = institution_name
             attrs["school_name"] = school_name
 
-        if not level:
-            raise serializers.ValidationError({"education_level": "Education level is required."})
-        if level in {
-            EducationRecord.EducationLevel.SECONDARY,
-            EducationRecord.EducationLevel.SSLC,
-            EducationRecord.EducationLevel.HIGHER_SECONDARY,
-        } and not school_name:
-            raise serializers.ValidationError({"school_name": "School name is required."})
-        if level in {
-            EducationRecord.EducationLevel.CERTIFICATE,
-            EducationRecord.EducationLevel.DIPLOMA,
-            EducationRecord.EducationLevel.UNDERGRADUATE,
-            EducationRecord.EducationLevel.POSTGRADUATE,
-            EducationRecord.EducationLevel.DOCTORAL,
-            EducationRecord.EducationLevel.TERTIARY,
-        } and not institution_name:
-            raise serializers.ValidationError({"institution_name": "Institution name is required."})
-        if level == EducationRecord.EducationLevel.OTHER and not (institution_name or school_name):
-            raise serializers.ValidationError({"institution_name": "Institution or school name is required."})
+        self._validate_institution_fields(level, school_name, institution_name)
         if not qualification:
-            raise serializers.ValidationError({"qualification_name": "Qualification is required."})
+            raise serializers.ValidationError(
+                {"qualification_name": "Qualification is required."},
+            )
 
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
         completion_date = attrs.get(
@@ -633,12 +772,19 @@ class EducationRecordSerializer(_StudentOwnedSerializerMixin, serializers.ModelS
         )
         if start_date and completion_date and completion_date < start_date:
             raise serializers.ValidationError(
-                {"completion_date": "Completion date cannot be earlier than start date."},
+                {
+                    "completion_date": (
+                        "Completion date cannot be earlier than start date."
+                    ),
+                },
             )
         return attrs
 
 
-class WorkExperienceSerializer(_StudentOwnedSerializerMixin, serializers.ModelSerializer):
+class WorkExperienceSerializer(
+    _StudentOwnedSerializerMixin,
+    serializers.ModelSerializer,
+):
     student = serializers.PrimaryKeyRelatedField(
         queryset=Student.objects.all(),
         required=False,
@@ -652,7 +798,10 @@ class WorkExperienceSerializer(_StudentOwnedSerializerMixin, serializers.ModelSe
     def validate(self, attrs):
         attrs = self._resolve_student_for_request(attrs)
         employer = (
-            attrs.get("employer_company_name", getattr(self.instance, "employer_company_name", ""))
+            attrs.get(
+                "employer_company_name",
+                getattr(self.instance, "employer_company_name", ""),
+            )
             or ""
         ).strip()
         job_title = (

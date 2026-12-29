@@ -19,7 +19,7 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-   
+
 
   useEffect(() => {
     if (role && role !== 'UNSUPPORTED') {

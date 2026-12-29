@@ -1,7 +1,7 @@
 # EDUCONNECT – University Module Audit & External CRM Integration Improvement Report
 
-**Report Date:** 2026-12-14  
-**Project Root:** `D:\EDUCONNECT`  
+**Report Date:** 2026-12-14
+**Project Root:** `D:\EDUCONNECT`
 **Focus:** Deep-dive audit of the University Module (`universities`, `departments`, `courses`, plus `applications` catalog/review touchpoints) and architectural blueprint for External University CRM Integration.
 
 ---
@@ -70,7 +70,7 @@ The existing EDUCONNECT University Module has a solid foundation for **Universit
 
 ### D. Intake Management
 
-*Current State:* **MISSING.**  
+*Current State:* **MISSING.**
 `Course` currently hardcodes a single pair of `application_start_date` and `application_end_date` (`DateField`, required) and a single `seat_available` integer. Meanwhile, `Application.intake` (`educonnect/applications/models.py`) is an unvalidated `CharField(max_length=100)` with a hardcoded `<datalist>` in `frontend/src/pages/ApplicationFormPage.jsx` (`September 2026`, `January 2027`, `May 2027`, `September 2027`).
 
 **Why the current design cannot support multiple intakes:**

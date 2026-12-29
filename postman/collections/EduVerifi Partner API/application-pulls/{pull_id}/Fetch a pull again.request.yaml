@@ -1,0 +1,37 @@
+$kind: http-request
+description: |
+  Returns the same data as when the pull was created, with fresh report
+  download links. Available for 24 hours after the pull was created, to the
+  organisation that created it. Free. This is how your server collects the
+  data after an agent uses the widget.
+
+  The data is a snapshot taken when the pull was created; it does not change
+  if EduVerifi records change later. Create a new pull to get current data.
+url: "{{baseUrl}}/application-pulls/:pull_id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: pull_id
+    value: pul_jOeQFJVqRUnrwyQqJVGK
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "pattern": "^pul_[A-Za-z0-9]{20,}$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/Fetch a pull again.resources/examples
+order: 1000

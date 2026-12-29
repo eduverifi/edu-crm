@@ -1,13 +1,15 @@
 from allauth.account.forms import SignupForm
 from allauth.socialaccount.forms import SignupForm as SocialSignupForm
-from django.contrib.auth import forms as admin_forms
 from django import forms
+from django.contrib.auth import forms as admin_forms
 from django.forms import EmailField
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from educonnect.agencies.models import Agency, normalize_invite_code
-from educonnect.students.models import Student, StudentAgencyLink
+from educonnect.agencies.models import Agency
+from educonnect.agencies.models import normalize_invite_code
+from educonnect.students.models import Student
+from educonnect.students.models import StudentAgencyLink
 
 from .models import User
 
@@ -44,7 +46,14 @@ class UserSignupForm(SignupForm):
     last_name = forms.CharField(max_length=100, required=False)
     invite_code = forms.CharField(max_length=20, required=False)
 
-    field_order = ["first_name", "last_name", "email", "invite_code", "password1", "password2"]
+    field_order = [
+        "first_name",
+        "last_name",
+        "email",
+        "invite_code",
+        "password1",
+        "password2",
+    ]
 
     def clean_invite_code(self):
         raw_code = self.cleaned_data.get("invite_code", "")
@@ -57,7 +66,8 @@ class UserSignupForm(SignupForm):
             status=Agency.Status.ACTIVE,
         ).first()
         if not agency:
-            raise forms.ValidationError("Invalid or inactive agency invite code.")
+            msg = "Invalid or inactive agency invite code."
+            raise forms.ValidationError(msg)
         self._matched_agency = agency
         return code
 

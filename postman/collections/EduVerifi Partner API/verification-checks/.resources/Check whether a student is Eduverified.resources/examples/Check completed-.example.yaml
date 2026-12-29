@@ -1,0 +1,107 @@
+$kind: http-example
+name: Check completed.
+request:
+  url: "{{baseUrl}}/verification-checks"
+  method: POST
+  headers:
+    - key: Idempotency-Key
+      value: string
+      disabled: false
+      description: |
+        A unique value (for example a UUID) for this request. If you retry with
+        the same key within 24 hours, you get the original response and are not
+        charged again. Reusing a key with a different body returns 409.
+    - key: X-Request-Id
+      value: string
+      disabled: false
+      description: Optional id of your own, echoed back and kept in our logs for support.
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  body:
+    type: json
+    content: |-
+      {
+        "abin": "ABIN00000012",
+        "date_of_birth": "1998-04-23"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: application/json
+    - key: X-Request-Id
+      value: string
+      disabled: false
+      description: Unique id of this request. Quote it when contacting support.
+      $type: string
+    - key: RateLimit-Limit
+      value: "8949"
+      disabled: false
+      description: Requests allowed in the current window.
+      $type: integer
+    - key: RateLimit-Remaining
+      value: "8949"
+      disabled: false
+      description: Requests left in the current window.
+      $type: integer
+    - key: RateLimit-Reset
+      value: "8949"
+      disabled: false
+      description: Seconds until the window resets.
+      $type: integer
+  body:
+    type: json
+    content: |-
+      {
+        "request_id": "req_8f2c1e0b6d4a4c1f9a7e3b5d2c1a0f9e",
+        "abin": "ABIN00000012",
+        "eduverified": true,
+        "verified_on": "2026-10-29T09:38:00Z",
+        "valid_until": "2027-10-29"
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "abin": {
+            "type": "string",
+            "description": "The ABIN you sent"
+          },
+          "eduverified": {
+            "type": "boolean"
+          },
+          "verified_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a case officer verified the student's profile. `null` when not Eduverified.",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last day the verification is valid (the latest expiry of the\nstudent's valid photo ID reports). `null` when not Eduverified.\n",
+            "format": "date"
+          }
+        },
+        "required": [
+          "request_id",
+          "abin",
+          "eduverified",
+          "verified_on",
+          "valid_until"
+        ]
+      }
+order: 1000

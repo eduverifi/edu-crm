@@ -1,0 +1,65 @@
+$kind: http-example
+name: The student is not Eduverified, or there is no match. No pull is created.
+request:
+  url: "{{baseUrl}}/application-pulls"
+  method: POST
+  headers:
+    - key: Idempotency-Key
+      value: string
+      disabled: false
+      description: |
+        A unique value (for example a UUID) for this request. If you retry with
+        the same key within 24 hours, you get the original response and are not
+        charged again. Reusing a key with a different body returns 409.
+    - key: X-Request-Id
+      value: string
+      disabled: false
+      description: Optional id of your own, echoed back and kept in our logs for support.
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  body:
+    type: json
+    content: |-
+      {
+        "abin": "ABIN00000012",
+        "date_of_birth": "1998-04-23"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "request_id": "req_1a2b3c4d5e6f47a8b9c0d1e2f3a4b5c6",
+        "abin": "ABIN00000012",
+        "eduverified": false
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "abin": {
+            "type": "string"
+          },
+          "eduverified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "abin",
+          "eduverified"
+        ]
+      }
+order: 1000

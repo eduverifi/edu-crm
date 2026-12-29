@@ -1,11 +1,9 @@
-
 from django.db import models
 
 from educonnect.universities.models import University
 
 
 class Department(models.Model):
-
     class Status(models.TextChoices):
         ACTIVE = "ACTIVE", "Active"
         INACTIVE = "INACTIVE", "Inactive"

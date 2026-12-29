@@ -1,9 +1,8 @@
-
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 
-from .models import University
 from .admin_serializers import AdminCreateUniversitySerializer
+from .models import University
 from .permissions import IsAdminUser
 
 

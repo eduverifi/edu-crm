@@ -1,11 +1,7 @@
 from django.contrib import admin
 
-from .models import (
-    Application,
-    ApplicationDocument,
-    ApplicationEducationRecord,
-    ApplicationStatusHistory,
-)
+from .models import Application
+from .models import ApplicationStatusHistory
 
 
 class ApplicationStatusHistoryInline(admin.TabularInline):

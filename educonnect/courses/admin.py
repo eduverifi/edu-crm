@@ -17,5 +17,10 @@ class CourseAdmin(admin.ModelAdmin):
         "status",
     )
     list_filter = ("status", "qualification_level", "study_mode", "delivery_mode")
-    search_fields = ("course_name", "course_code", "department__name", "department__university__name")
+    search_fields = (
+        "course_name",
+        "course_code",
+        "department__name",
+        "department__university__name",
+    )
     ordering = ("course_name",)

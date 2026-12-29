@@ -1,0 +1,47 @@
+$kind: http-request
+description: |
+  Call this **from your server** when an agent clicks the EduVerifi button,
+  then open the returned `widget_url` in a popup from the agent's browser.
+  Your API key must never be sent to the browser.
+
+  The link works once, for 10 minutes. In the popup the agent can try up to
+  5 ABIN and date of birth lookups (free) and make one import, choosing
+  which optional fields and documents to bring in (1 credit). After the
+  import the popup sends the `pull_id` to your page and stays open so the
+  agent can view or download the reports; your server then calls
+  `GET /application-pulls/{pull_id}`.
+
+  Requires the **Application data API** and at least one widget origin
+  registered for your organisation (organisation portal, API → Widget).
+url: "{{baseUrl}}/widget-sessions"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "origin": "https://crm.example-agency.com",
+      "reference": "APP-2026-0042"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "origin": {
+          "type": "string",
+          "description": "The origin of the CRM page that will open the popup, e.g.\n`https://crm.example-agency.com`. Must be one of your allowed origins.\nNeeded if you have more than one.\n",
+          "format": "uri"
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional reference of yours (e.g. your application id), returned as `reference` in the pull."
+        }
+      },
+      "additionalProperties": false
+    }
+settings: {}
+examples: ./.resources/Start an EduVerifi popup for an agent.resources/examples
+order: 1000

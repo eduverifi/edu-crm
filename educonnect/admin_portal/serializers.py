@@ -3,7 +3,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from educonnect.agencies.models import Agency, AgencyMember
+from educonnect.agencies.models import Agency
+from educonnect.agencies.models import AgencyMember
 from educonnect.universities.models import University
 from educonnect.universities.validators import validate_phone_format
 from educonnect.users.models import User
@@ -62,13 +63,16 @@ class AdminUniversitySerializer(serializers.ModelSerializer):
         if self.instance is None:
             for field in ("user_name", "user_email", "user_password"):
                 if not str(attrs.get(field) or "").strip():
-                    raise serializers.ValidationError({field: "This field is required."})
+                    raise serializers.ValidationError(
+                        {field: "This field is required."},
+                    )
         return attrs
 
     def validate_name(self, value):
         cleaned = value.strip()
         if not cleaned:
-            raise serializers.ValidationError("University name is required.")
+            msg = "University name is required."
+            raise serializers.ValidationError(msg)
         return cleaned
 
     def validate_phone_number(self, value):
@@ -84,14 +88,15 @@ class AdminUniversitySerializer(serializers.ModelSerializer):
     def validate_user_email(self, value):
         normalized = User.objects.normalize_email(value.strip())
         if User.objects.filter(email__iexact=normalized).exists():
-            raise serializers.ValidationError("An account with this email already exists.")
+            msg = "An account with this email already exists."
+            raise serializers.ValidationError(msg)
         return normalized
 
     def validate_user_password(self, value):
         try:
             validate_password(value)
         except DjangoValidationError as error:
-            raise serializers.ValidationError(error.messages)
+            raise serializers.ValidationError(error.messages) from error
         return value
 
     @transaction.atomic
@@ -131,27 +136,58 @@ class AdminResetPasswordSerializer(serializers.Serializer):
         try:
             validate_password(value)
         except DjangoValidationError as error:
-            raise serializers.ValidationError(error.messages)
+            raise serializers.ValidationError(error.messages) from error
         return value
 
 
 class AdminAgentSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, trim_whitespace=False, required=False)
-    agency_id = serializers.IntegerField(source="agency_membership.agency_id", read_only=True)
+    password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        required=False,
+    )
+    agency_id = serializers.IntegerField(
+        source="agency_membership.agency_id",
+        read_only=True,
+    )
     agency_name = serializers.CharField(write_only=True, required=False, max_length=255)
-    agency_title = serializers.CharField(source="agency_membership.agency.name", read_only=True)
+    agency_title = serializers.CharField(
+        source="agency_membership.agency.name",
+        read_only=True,
+    )
     agency_invite_code = serializers.CharField(
         source="agency_membership.agency.invite_code",
         read_only=True,
         default="",
     )
-    agency_status = serializers.CharField(source="agency_membership.agency.status", read_only=True)
-    agency_country = serializers.CharField(source="agency_membership.agency.country", read_only=True, default="")
-    agency_city = serializers.CharField(source="agency_membership.agency.city", read_only=True, default="")
+    agency_status = serializers.CharField(
+        source="agency_membership.agency.status",
+        read_only=True,
+    )
+    agency_country = serializers.CharField(
+        source="agency_membership.agency.country",
+        read_only=True,
+        default="",
+    )
+    agency_city = serializers.CharField(
+        source="agency_membership.agency.city",
+        read_only=True,
+        default="",
+    )
     agents_count = serializers.SerializerMethodField()
     agents = serializers.SerializerMethodField()
-    country = serializers.CharField(write_only=True, required=False, allow_blank=True, default="")
-    city = serializers.CharField(write_only=True, required=False, allow_blank=True, default="")
+    country = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    city = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
 
     class Meta:
         model = User
@@ -217,7 +253,8 @@ class AdminAgentSerializer(serializers.ModelSerializer):
     def validate_name(self, value):
         cleaned = value.strip()
         if not cleaned:
-            raise serializers.ValidationError("Agent full name is required.")
+            msg = "Agent full name is required."
+            raise serializers.ValidationError(msg)
         return cleaned
 
     def validate_email(self, value):
@@ -226,20 +263,22 @@ class AdminAgentSerializer(serializers.ModelSerializer):
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise serializers.ValidationError("An account with this email already exists.")
+            msg = "An account with this email already exists."
+            raise serializers.ValidationError(msg)
         return normalized
 
     def validate_password(self, value):
         try:
             validate_password(value, user=self.instance)
         except DjangoValidationError as error:
-            raise serializers.ValidationError(error.messages)
+            raise serializers.ValidationError(error.messages) from error
         return value
 
     def validate_agency_name(self, value):
         cleaned = (value or "").strip()
         if value is not None and not cleaned:
-            raise serializers.ValidationError("Agency name cannot be blank.")
+            msg = "Agency name cannot be blank."
+            raise serializers.ValidationError(msg)
         return cleaned
 
     def validate_country(self, value):
@@ -251,9 +290,13 @@ class AdminAgentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if self.instance is None:
             if not str(attrs.get("name") or "").strip():
-                raise serializers.ValidationError({"name": "Agent full name is required."})
+                raise serializers.ValidationError(
+                    {"name": "Agent full name is required."},
+                )
             if not str(attrs.get("email") or "").strip():
-                raise serializers.ValidationError({"email": "Owner login email is required."})
+                raise serializers.ValidationError(
+                    {"email": "Owner login email is required."},
+                )
             if not attrs.get("password"):
                 raise serializers.ValidationError({"password": "Password is required."})
         return attrs
@@ -263,7 +306,9 @@ class AdminAgentSerializer(serializers.ModelSerializer):
         password = validated_data.pop("password", None)
         if not password:
             raise serializers.ValidationError({"password": "Password is required."})
-        agency_name = (validated_data.pop("agency_name", "") or validated_data["name"]).strip()
+        agency_name = (
+            validated_data.pop("agency_name", "") or validated_data["name"]
+        ).strip()
         country = validated_data.pop("country", "").strip()
         city = validated_data.pop("city", "").strip()
         is_active = validated_data.get("is_active", True)

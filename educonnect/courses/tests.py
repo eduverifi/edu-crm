@@ -1,4 +1,5 @@
 from datetime import date
+from http import HTTPStatus
 
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -9,12 +10,17 @@ from educonnect.users.models import User
 
 from .models import Course
 
+TEST_PASSWORD = "test-password"  # noqa: S105
+EXPECTED_COURSE_DURATION_YEARS = 4
+UPDATED_COURSE_DURATION_MONTHS = 18
+UPDATED_SEAT_AVAILABLE = 45
+
 
 class CourseAPITests(TestCase):
     def setUp(self):
         self.uni_user = User.objects.create_user(
             email="uni1@example.com",
-            password="test-password",
+            password=TEST_PASSWORD,
             role=User.Role.UNIVERSITY,
             name="Uni One",
         )
@@ -38,7 +44,7 @@ class CourseAPITests(TestCase):
 
         self.other_uni_user = User.objects.create_user(
             email="uni2@example.com",
-            password="test-password",
+            password=TEST_PASSWORD,
             role=User.Role.UNIVERSITY,
             name="Uni Two",
         )
@@ -56,7 +62,7 @@ class CourseAPITests(TestCase):
 
         self.student_user = User.objects.create_user(
             email="student@example.com",
-            password="test-password",
+            password=TEST_PASSWORD,
             role=User.Role.STUDENT,
             name="Student One",
         )
@@ -100,19 +106,19 @@ class CourseAPITests(TestCase):
             "application_end_date": "2026-06-30",
         }
         response = self.client.post("/api/courses/", payload, format="json")
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["course_code"], "CSE101")
-        self.assertEqual(response.data["course_name"], "B.Tech Computer Science")
-        self.assertEqual(response.data["qualification_level"], "Undergraduate")
-        self.assertEqual(response.data["degree_type"], "Bachelor of Technology")
-        self.assertEqual(response.data["course_duration"], 4)
-        self.assertEqual(response.data["duration_unit"], "Years")
-        self.assertEqual(response.data["study_mode"], "Full-time")
-        self.assertEqual(response.data["delivery_mode"], "On-campus")
-        self.assertEqual(response.data["medium_of_instruction"], "English")
-        self.assertEqual(
-            response.data["course_description"],
-            "Four-year undergraduate engineering degree.",
+        assert response.status_code == HTTPStatus.CREATED
+        assert response.data["course_code"] == "CSE101"
+        assert response.data["course_name"] == "B.Tech Computer Science"
+        assert response.data["qualification_level"] == "Undergraduate"
+        assert response.data["degree_type"] == "Bachelor of Technology"
+        assert response.data["course_duration"] == EXPECTED_COURSE_DURATION_YEARS
+        assert response.data["duration_unit"] == "Years"
+        assert response.data["study_mode"] == "Full-time"
+        assert response.data["delivery_mode"] == "On-campus"
+        assert response.data["medium_of_instruction"] == "English"
+        assert (
+            response.data["course_description"]
+            == "Four-year undergraduate engineering degree."
         )
 
     def test_legacy_course_creation_and_listing_compatibility(self):
@@ -129,16 +135,16 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(create_res.status_code, 201)
-        self.assertEqual(create_res.data["course_code"], "")
-        self.assertIsNone(create_res.data["course_duration"])
+        assert create_res.status_code == HTTPStatus.CREATED
+        assert create_res.data["course_code"] == ""
+        assert create_res.data["course_duration"] is None
 
         list_res = self.client.get("/api/courses/")
-        self.assertEqual(list_res.status_code, 200)
+        assert list_res.status_code == HTTPStatus.OK
         returned_ids = {item["course_id"] for item in list_res.data}
-        self.assertIn(self.legacy_course.course_id, returned_ids)
-        self.assertIn(create_res.data["course_id"], returned_ids)
-        self.assertNotIn(self.other_course.course_id, returned_ids)
+        assert self.legacy_course.course_id in returned_ids
+        assert create_res.data["course_id"] in returned_ids
+        assert self.other_course.course_id not in returned_ids
 
     def test_update_course_preserves_and_updates_fields(self):
         self.client.force_authenticate(self.uni_user)
@@ -157,20 +163,20 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.data["course_code"], "DIP201")
-        self.assertEqual(res.data["course_duration"], 18)
-        self.assertEqual(res.data["duration_unit"], "Months")
+        assert res.status_code == HTTPStatus.OK
+        assert res.data["course_code"] == "DIP201"
+        assert res.data["course_duration"] == UPDATED_COURSE_DURATION_MONTHS
+        assert res.data["duration_unit"] == "Months"
 
         # Partial update on unrelated field keeps course_code intact
         seat_res = self.client.patch(
             f"/api/courses/{self.legacy_course.course_id}/",
-            {"seat_available": 45},
+            {"seat_available": UPDATED_SEAT_AVAILABLE},
             format="json",
         )
-        self.assertEqual(seat_res.status_code, 200)
-        self.assertEqual(seat_res.data["seat_available"], 45)
-        self.assertEqual(seat_res.data["course_code"], "DIP201")
+        assert seat_res.status_code == HTTPStatus.OK
+        assert seat_res.data["seat_available"] == UPDATED_SEAT_AVAILABLE
+        assert seat_res.data["course_code"] == "DIP201"
 
     def test_duplicate_course_code_checked_within_department_when_supplied(self):
         Course.objects.create(
@@ -196,8 +202,8 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(dup_res.status_code, 400)
-        self.assertIn("course_code", dup_res.data)
+        assert dup_res.status_code == HTTPStatus.BAD_REQUEST
+        assert "course_code" in dup_res.data
 
         # Same course_code in a different department is allowed
         other_dept_res = self.client.post(
@@ -212,7 +218,7 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(other_dept_res.status_code, 201)
+        assert other_dept_res.status_code == HTTPStatus.CREATED
 
         # Multiple blank course codes in the same department are allowed
         blank_res = self.client.post(
@@ -227,7 +233,7 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(blank_res.status_code, 201)
+        assert blank_res.status_code == HTTPStatus.CREATED
 
     def test_duration_and_date_validation(self):
         self.client.force_authenticate(self.uni_user)
@@ -245,8 +251,8 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(bad_duration.status_code, 400)
-        self.assertIn("course_duration", bad_duration.data)
+        assert bad_duration.status_code == HTTPStatus.BAD_REQUEST
+        assert "course_duration" in bad_duration.data
 
         missing_unit = self.client.post(
             "/api/courses/",
@@ -260,8 +266,8 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(missing_unit.status_code, 400)
-        self.assertIn("duration_unit", missing_unit.data)
+        assert missing_unit.status_code == HTTPStatus.BAD_REQUEST
+        assert "duration_unit" in missing_unit.data
 
         bad_dates = self.client.post(
             "/api/courses/",
@@ -274,8 +280,8 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(bad_dates.status_code, 400)
-        self.assertIn("application_end_date", bad_dates.data)
+        assert bad_dates.status_code == HTTPStatus.BAD_REQUEST
+        assert "application_end_date" in bad_dates.data
 
     def test_ownership_and_permissions_enforced(self):
         self.client.force_authenticate(self.uni_user)
@@ -292,32 +298,32 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(create_other.status_code, 400)
-        self.assertIn("department_id", create_other.data)
+        assert create_other.status_code == HTTPStatus.BAD_REQUEST
+        assert "department_id" in create_other.data
 
         # Cannot retrieve, update, or toggle another university's course
-        self.assertEqual(
-            self.client.get(f"/api/courses/{self.other_course.course_id}/").status_code,
-            404,
+        assert (
+            self.client.get(f"/api/courses/{self.other_course.course_id}/").status_code
+            == HTTPStatus.NOT_FOUND
         )
-        self.assertEqual(
+        assert (
             self.client.patch(
                 f"/api/courses/{self.other_course.course_id}/",
                 {"course_name": "Hijacked"},
                 format="json",
-            ).status_code,
-            404,
+            ).status_code
+            == HTTPStatus.NOT_FOUND
         )
-        self.assertEqual(
+        assert (
             self.client.patch(
                 f"/api/courses/{self.other_course.course_id}/toggle-status/",
-            ).status_code,
-            404,
+            ).status_code
+            == HTTPStatus.NOT_FOUND
         )
 
         # Non-university user is forbidden
         self.client.force_authenticate(self.student_user)
-        self.assertEqual(self.client.get("/api/courses/").status_code, 403)
+        assert self.client.get("/api/courses/").status_code == HTTPStatus.FORBIDDEN
 
     def test_course_intake_auto_populated_from_start_date_and_overridable(self):
         self.client.force_authenticate(self.uni_user)
@@ -332,8 +338,8 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(auto_res.status_code, 201)
-        self.assertEqual(auto_res.data["intake"], "January 2027")
+        assert auto_res.status_code == HTTPStatus.CREATED
+        assert auto_res.data["intake"] == "January 2027"
 
         custom_res = self.client.post(
             "/api/courses/",
@@ -347,5 +353,5 @@ class CourseAPITests(TestCase):
             },
             format="json",
         )
-        self.assertEqual(custom_res.status_code, 201)
-        self.assertEqual(custom_res.data["intake"], "Spring 2027")
+        assert custom_res.status_code == HTTPStatus.CREATED
+        assert custom_res.data["intake"] == "Spring 2027"

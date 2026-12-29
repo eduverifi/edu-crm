@@ -1,0 +1,84 @@
+$kind: http-request
+description: |
+  Use the `download_url` given in the pull, which already contains the
+  `expires` and `signature` parameters, and send your API key as usual.
+  The link works for 15 minutes; fetch the pull again for a new link.
+url: "{{baseUrl}}/application-pulls/:pull_id/reports/:report_id?expires=139&signature=string"
+method: GET
+headers:
+  Accept: application/pdf
+queryParams:
+  - key: expires
+    value: "139"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "Unix time when the link stops working.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+  - key: signature
+    value: string
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+pathVariables:
+  - key: pull_id
+    value: pul_jOeQFJVqRUnrwyQqJVGK
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "pattern": "^pul_[A-Za-z0-9]{20,}$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+  - key: report_id
+    value: rep_55s02ZamSa8VEt0k9kauendRp
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "pattern": "^rep_[A-Za-z0-9]{20,}$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/Download a verification report PDF.resources/examples
+order: 1000

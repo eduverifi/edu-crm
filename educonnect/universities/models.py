@@ -1,4 +1,3 @@
-
 from django.conf import settings
 from django.db import models
 
@@ -9,7 +8,6 @@ from .validators import validate_university_image
 
 
 class University(models.Model):
-
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
         ACTIVE = "ACTIVE", "Active"

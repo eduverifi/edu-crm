@@ -51,23 +51,33 @@ urlpatterns = [
     path("api/auth/login/", auth_login, name="auth-login"),
     path("api/auth/signup/", auth_signup, name="auth-signup"),
     path("api/auth/logout/", auth_logout, name="auth-logout"),
-    # Legacy university template routes moved under /legacy/university/ so the SPA owns /university/*
+    # Legacy university template routes moved under /legacy/university/
+    # so the SPA owns /university/*
     path(
         "legacy/university/departments/",
         include("educonnect.departments.urls", namespace="departments"),
     ),
     path(
         "api/universities/",
-        include(("educonnect.universities.api_urls", "universities_api"), namespace="universities_api"),
+        include(
+            ("educonnect.universities.api_urls", "universities_api"),
+            namespace="universities_api",
+        ),
     ),
     path(
         "api/departments/",
-        include(("educonnect.departments.api_urls", "departments_api"), namespace="departments_api"),
+        include(
+            ("educonnect.departments.api_urls", "departments_api"),
+            namespace="departments_api",
+        ),
     ),
     path("api/courses/", include("educonnect.courses.urls")),
     path("legacy/university/courses/", include("educonnect.courses.page_urls")),
     # University management
-    path("legacy/university/", include("educonnect.universities.urls", namespace="universities")),
+    path(
+        "legacy/university/",
+        include("educonnect.universities.urls", namespace="universities"),
+    ),
     path("api/", include("educonnect.students.urls")),
     path("api/documents/", include("educonnect.documents.urls")),
     path("api/applications/", include("educonnect.applications.urls")),

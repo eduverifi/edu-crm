@@ -1,4 +1,3 @@
-
 from rest_framework import serializers
 
 from educonnect.departments.models import Department
@@ -103,11 +102,9 @@ class CourseSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
 
         if request and request.user.is_authenticated:
-            self.fields["department_id"].queryset = (
-                Department.objects.filter(
-                    university__user=request.user,
-                    university__status=University.Status.ACTIVE,
-                )
+            self.fields["department_id"].queryset = Department.objects.filter(
+                university__user=request.user,
+                university__status=University.Status.ACTIVE,
             )
 
     def _clean_text(self, value):
@@ -145,9 +142,13 @@ class CourseSerializer(serializers.ModelSerializer):
             and department.status != Department.Status.ACTIVE
             and (not self.instance or self.instance.department_id != department.id)
         ):
-            raise serializers.ValidationError({
-                "department_id": "Courses can only be assigned to an active department.",
-            })
+            raise serializers.ValidationError(
+                {
+                    "department_id": (
+                        "Courses can only be assigned to an active department."
+                    ),
+                },
+            )
 
         course_code = attrs.get(
             "course_code",
@@ -163,11 +164,13 @@ class CourseSerializer(serializers.ModelSerializer):
             if self.instance:
                 duplicate_qs = duplicate_qs.exclude(pk=self.instance.pk)
             if duplicate_qs.exists():
-                raise serializers.ValidationError({
-                    "course_code": (
-                        "A course with this code already exists in this department."
-                    ),
-                })
+                raise serializers.ValidationError(
+                    {
+                        "course_code": (
+                            "A course with this code already exists in this department."
+                        ),
+                    },
+                )
 
         course_duration = attrs.get(
             "course_duration",
@@ -180,17 +183,21 @@ class CourseSerializer(serializers.ModelSerializer):
         duration_unit = self._clean_text(duration_unit)
 
         if course_duration is not None and not duration_unit:
-            raise serializers.ValidationError({
-                "duration_unit": (
-                    "Duration unit is required when course duration is specified."
-                ),
-            })
+            raise serializers.ValidationError(
+                {
+                    "duration_unit": (
+                        "Duration unit is required when course duration is specified."
+                    ),
+                },
+            )
         if duration_unit and course_duration is None:
-            raise serializers.ValidationError({
-                "course_duration": (
-                    "Course duration is required when duration unit is selected."
-                ),
-            })
+            raise serializers.ValidationError(
+                {
+                    "course_duration": (
+                        "Course duration is required when duration unit is selected."
+                    ),
+                },
+            )
 
         start_date = attrs.get(
             "application_start_date",
@@ -201,16 +208,14 @@ class CourseSerializer(serializers.ModelSerializer):
             self.instance.application_end_date if self.instance else None,
         )
 
-        if (
-            start_date is not None
-            and end_date is not None
-            and end_date < start_date
-        ):
-            raise serializers.ValidationError({
-                "application_end_date": (
-                    "Application end date cannot be earlier than start date."
-                ),
-            })
+        if start_date is not None and end_date is not None and end_date < start_date:
+            raise serializers.ValidationError(
+                {
+                    "application_end_date": (
+                        "Application end date cannot be earlier than start date."
+                    ),
+                },
+            )
 
         intake = self._clean_text(
             attrs.get("intake", self.instance.intake if self.instance else ""),

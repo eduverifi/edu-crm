@@ -1,4 +1,3 @@
-
 from django.contrib import admin
 
 from .models import University
@@ -13,7 +12,6 @@ class UniversityCampusImageInline(admin.TabularInline):
 
 @admin.register(University)
 class UniversityAdmin(admin.ModelAdmin):
-
     list_display = (
         "id",
         "name",

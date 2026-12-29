@@ -1,8 +1,8 @@
 # EDUCONNECT – Complete Project Audit Report
 
-**Audit Date:** 2026-12-14  
-**Project Root:** `D:\EDUCONNECT`  
-**Stack:** Python 3.14 / Django 6.0.10 / Django REST Framework / PostgreSQL / React 19 / Vite 8 / Docker (Cookiecutter Django)  
+**Audit Date:** 2026-12-14
+**Project Root:** `D:\EDUCONNECT`
+**Stack:** Python 3.14 / Django 6.0.10 / Django REST Framework / PostgreSQL / React 19 / Vite 8 / Docker (Cookiecutter Django)
 **Scope:** Full-stack read-only technical audit across backend, frontend, database, APIs, security, infrastructure, and automated tests.
 
 ---

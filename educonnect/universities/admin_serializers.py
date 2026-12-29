@@ -1,16 +1,14 @@
-
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-
 from rest_framework import serializers
 
 from educonnect.users.models import User
+
 from .models import University
 
 
 class AdminCreateUniversitySerializer(serializers.ModelSerializer):
-
     # Login account information
     user_name = serializers.CharField(
         write_only=True,
@@ -59,9 +57,8 @@ class AdminCreateUniversitySerializer(serializers.ModelSerializer):
 
     def validate_user_email(self, value):
         if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError(
-                "An account with this email already exists."
-            )
+            msg = "An account with this email already exists."
+            raise serializers.ValidationError(msg)
 
         return value
 
@@ -70,8 +67,8 @@ class AdminCreateUniversitySerializer(serializers.ModelSerializer):
             validate_password(value)
         except DjangoValidationError as error:
             raise serializers.ValidationError(
-                error.messages
-            )
+                error.messages,
+            ) from error
 
         return value
 
@@ -93,10 +90,8 @@ class AdminCreateUniversitySerializer(serializers.ModelSerializer):
         )
 
         # Create university profile as ACTIVE, matching /api/admin/universities/
-        university = University.objects.create(
+        return University.objects.create(
             user=user,
             status=University.Status.ACTIVE,
             **validated_data,
         )
-
-        return university

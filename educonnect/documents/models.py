@@ -1,4 +1,4 @@
-import os
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -23,7 +23,7 @@ class ProtectedDocumentStorage(FileSystemStorage):
 
     @property
     def location(self):
-        return os.path.abspath(self.base_location)
+        return str(Path(self.base_location).resolve())
 
 
 protected_document_storage = ProtectedDocumentStorage()
@@ -31,7 +31,8 @@ protected_document_storage = ProtectedDocumentStorage()
 
 def validate_document_file_size(file):
     if file.size > MAX_DOCUMENT_SIZE:
-        raise ValidationError("Document file size cannot exceed 10 MB.")
+        msg = "Document file size cannot exceed 10 MB."
+        raise ValidationError(msg)
 
 
 class Document(models.Model):
@@ -156,5 +157,5 @@ class Document(models.Model):
         if self.document_file:
             self.file_size = self.document_file.size
             if not self.original_filename:
-                self.original_filename = os.path.basename(self.document_file.name)
+                self.original_filename = Path(self.document_file.name).name
         super().save(*args, **kwargs)

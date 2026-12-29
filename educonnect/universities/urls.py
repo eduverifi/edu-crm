@@ -1,4 +1,3 @@
-
 from django.urls import path
 
 from .views import university_dashboard_view
@@ -19,16 +18,14 @@ urlpatterns = [
         university_dashboard_view,
         name="dashboard",
     ),
-
     path(
-    "logout/",
-    university_logout_view,
-    name="logout",
-),
-
+        "logout/",
+        university_logout_view,
+        name="logout",
+    ),
     path(
-    "profile/",
-    university_profile_view,
-    name="profile",
-),
+        "profile/",
+        university_profile_view,
+        name="profile",
+    ),
 ]

@@ -20,6 +20,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import DocumentDetailFieldsGrid from '../components/DocumentDetailFieldsGrid'
 import DocumentPreviewModal from '../components/DocumentPreviewModal'
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '../components/Feedback'
+import ImportFromApiButton from '../components/ImportFromApiButton'
 import StatusBadge from '../components/StatusBadge'
 import {
   categoryLabel,
@@ -33,6 +34,7 @@ import {
   getApplication,
   getApplicationHistory,
   getApplicationStudentDossier,
+  importApplicationFromApi,
   updateApplicationStatus,
 } from '../services/applicationService'
 import {
@@ -91,6 +93,7 @@ export default function ApplicationDetailPage() {
   const [confirmingDeleteDraft, setConfirmingDeleteDraft] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [confirmingSubmit, setConfirmingSubmit] = useState(false)
+  const [importingApi, setImportingApi] = useState(false)
 
   const [newStatus, setNewStatus] = useState('')
   const [remarks, setRemarks] = useState('')
@@ -273,6 +276,23 @@ export default function ApplicationDetailPage() {
     }
   }
 
+  async function handleImportFromApi() {
+    setError('')
+    setSuccessMessage('')
+    setImportingApi(true)
+    try {
+      const result = await importApplicationFromApi(id, {})
+      setSuccessMessage(
+        `Imported from external API (HTTP ${result.remote_status}).`,
+      )
+      await load({ silent: true })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setImportingApi(false)
+    }
+  }
+
   if (loading) return <LoadingState label="Loading application…" />
   if (error && !application) return <ErrorState message={error} onRetry={() => load()} />
   if (!application) {
@@ -296,6 +316,7 @@ export default function ApplicationDetailPage() {
   const canUpdateStatus = !isDecided && statusOptions.length > 0
   const canManageAttachments = (role === 'AGENT' || role === 'STUDENT') && isEditableStatus
   const canUploadDocuments = role === 'STUDENT' && isEditableStatus
+  const canImportFromApi = role === 'AGENT' || role === 'UNIVERSITY'
 
   const unattachedAttachableDocs = studentDocs.filter(
     (doc) =>
@@ -400,27 +421,35 @@ export default function ApplicationDetailPage() {
   return (
     <div className="page-stack">
       <Link className="back-link" to="/applications"><ArrowLeft size={16} /> Back to applications</Link>
-      <section className="page-heading">
-        <div>
-          <p className="eyebrow">APPLICATION · #{application.id}</p>
+      <section className="page-heading app-detail-heading">
+        <div className="app-detail-title-block">
+          <div className="app-detail-eyebrow-row">
+            <p className="eyebrow">APPLICATION · #{application.id}</p>
+            <StatusBadge status={application.application_status} />
+          </div>
           <h1>{application.application_number}</h1>
           <p className="muted-copy">
             {application.student_name || 'Student'} · {application.university_name || 'University'} · {application.channel || 'Direct (Student)'}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <StatusBadge status={application.application_status} />
+        <div className="app-detail-actions">
           {studentProfileUrl && (
             <Link className="secondary-button" to={studentProfileUrl}>
-              <UserCheck size={15} /> Student Details <ArrowUpRight size={14} />
+              <UserCheck size={14} /> Student Details <ArrowUpRight size={13} />
             </Link>
           )}
           <a className="secondary-button" href="#student-documents">
-            <Paperclip size={15} /> Documents ({allDocuments.length})
+            <Paperclip size={14} /> Documents ({allDocuments.length})
           </a>
+          {canImportFromApi && (
+            <ImportFromApiButton
+              loading={importingApi}
+              onClick={handleImportFromApi}
+            />
+          )}
           {canApplicantEdit && (
             <Link className="secondary-button" to={`/applications/${application.id}/edit`}>
-              <Edit3 size={15} /> Edit
+              <Edit3 size={14} /> Edit
             </Link>
           )}
           {canDeleteDraft && (
@@ -448,16 +477,16 @@ export default function ApplicationDetailPage() {
             ) : (
               <button
                 type="button"
-                className="secondary-button"
+                className="secondary-button app-delete-draft-btn"
                 onClick={() => setConfirmingDeleteDraft(true)}
               >
-                <Trash2 size={15} /> Delete Draft
+                <Trash2 size={14} /> Delete Draft
               </button>
             )
           )}
           {canApplicantEdit && (
             <Link className="primary-button" to={`/applications/${application.id}/review`}>
-              Review & Submit <ArrowUpRight size={15} />
+              Review & Submit <ArrowUpRight size={14} />
             </Link>
           )}
         </div>

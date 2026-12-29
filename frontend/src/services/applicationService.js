@@ -77,3 +77,11 @@ export async function getCatalogCourses(universityOrFilters = {}) {
   const query = params.toString() ? `?${params.toString()}` : ''
   return normalizeList(await apiRequest(`applications/catalog/courses/${query}`))
 }
+
+
+export function importApplicationFromApi(id, data) {
+  return apiRequest(`applications/${encodeURIComponent(id)}/import-from-api/`, {
+    method: 'POST',
+    body: data,
+  })
+}

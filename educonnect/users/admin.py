@@ -16,7 +16,6 @@ if settings.DJANGO_ADMIN_FORCE_ALLAUTH:
 
 
 @admin.register(User)
-
 class UserAdmin(auth_admin.UserAdmin):
     form = UserAdminChangeForm
     add_form = UserAdminCreationForm
@@ -38,8 +37,8 @@ class UserAdmin(auth_admin.UserAdmin):
         ),
         (_("Important dates"), {"fields": ("last_login", "date_joined")}),
     )
-    
-    list_display = ["email", "name",  "role", "is_superuser"]
+
+    list_display = ["email", "name", "role", "is_superuser"]
     search_fields = ["name"]
     ordering = ["id"]
 

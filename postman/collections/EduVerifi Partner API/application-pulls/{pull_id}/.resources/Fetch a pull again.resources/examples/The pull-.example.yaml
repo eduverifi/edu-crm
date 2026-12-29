@@ -1,0 +1,420 @@
+$kind: http-example
+name: The pull.
+request:
+  url: "{{baseUrl}}/application-pulls/:pull_id"
+  method: GET
+  headers:
+    - key: Accept
+      value: application/json
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  pathVariables:
+    pull_id: pul_jOeQFJVqRUnrwyQqJVGK
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "request_id": "req_b7c8d9e0f1a24b3c4d5e6f7a8b9c0d1e",
+        "pull_id": "pul_7Hq2mX9vK3nB8cR1tY4wZ0aL",
+        "created_at": "2026-12-14T10:02:11Z",
+        "expires_at": "2026-12-15T10:02:11Z",
+        "abin": "ABIN00000012",
+        "eduverified": true,
+        "via": "api",
+        "reference": null,
+        "student": {
+          "full_name": "Rahul Kumar Sharma",
+          "first_name": "Rahul",
+          "last_name": "Sharma",
+          "date_of_birth": "1998-04-23",
+          "gender": "male",
+          "country_of_citizenship": "India",
+          "email": "rahul.sharma@example.com",
+          "phone": "+919876543210"
+        },
+        "omitted_fields": [],
+        "documents": [
+          {
+            "id": "doc_3Fk9pQ2wE7rT1yU6iO8aS5dG",
+            "type": "passport",
+            "category": "identity",
+            "label": "Indian Passport",
+            "verification_method": "source_verified",
+            "source": "digilocker",
+            "verified_at": "2026-10-29T09:38:00Z",
+            "fields": {
+              "name": "Rahul Kumar Sharma",
+              "passport_number": "P1234567",
+              "date_of_birth": "1998-04-23",
+              "expiry_date": "2031-05-01"
+            },
+            "report": {
+              "id": "rep_9Lm2nB5vC8xZ1aS4dF7gH0jK",
+              "report_number": "P1234567",
+              "issued_on": "2026-10-29",
+              "valid_until": "2027-10-29",
+              "verify_url": "https://portal.eduverifi.com/verify/P1234567/",
+              "sha256": "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+              "download_url": "https://portal.eduverifi.com/api/v1/application-pulls/pul_7Hq2mX9vK3nB8cR1tY4wZ0aL/reports/rep_9Lm2nB5vC8xZ1aS4dF7gH0jK?expires=1765707431&signature=…",
+              "download_url_expires_at": "2026-12-14T10:17:11Z"
+            }
+          },
+          {
+            "id": "doc_8Gh1jK4lZ7xC0vB3nM6qW9eR",
+            "type": "degree",
+            "category": "education",
+            "label": "Degree Verification",
+            "verification_method": "officer_verified",
+            "source": "manual",
+            "verified_at": "2026-11-02T14:05:00Z",
+            "fields": {
+              "name": "Rahul Kumar Sharma",
+              "register_number": "KU2016BT0457",
+              "course": "Bachelor of Technology",
+              "specialization": "Computer Science",
+              "year_of_passing": "2020",
+              "university": "University of Kerala"
+            },
+            "report": {
+              "id": "rep_2Qw5eR8tY1uI4oP7aS0dF3gH",
+              "report_number": "KU2016BT0457",
+              "issued_on": "2026-11-02",
+              "valid_until": "2027-11-02",
+              "verify_url": "https://portal.eduverifi.com/verify/KU2016BT0457/",
+              "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "download_url": "https://portal.eduverifi.com/api/v1/application-pulls/pul_7Hq2mX9vK3nB8cR1tY4wZ0aL/reports/rep_2Qw5eR8tY1uI4oP7aS0dF3gH?expires=1765707431&signature=…",
+              "download_url_expires_at": "2026-12-14T10:17:11Z"
+            }
+          },
+          {
+            "id": "doc_5Tr8yU1iO4pA7sD0fG3hJ6kL",
+            "type": "ielts",
+            "category": "english_test",
+            "label": "IELTS",
+            "verification_method": "source_verified",
+            "source": "ielts",
+            "verified_at": "2026-11-05T11:20:00Z",
+            "fields": {
+              "name": "Rahul Kumar Sharma",
+              "trf_number": "25IN012345SHAR001A",
+              "test_date": "2025-09-13",
+              "overall_band": "7.5",
+              "listening_score": "8.0",
+              "reading_score": "7.5",
+              "writing_score": "6.5",
+              "speaking_score": "7.5"
+            },
+            "report": {
+              "id": "rep_6Yh9uJ2iK5oL8pZ1xC4vB7nM",
+              "report_number": "25IN012345SHAR001A",
+              "issued_on": "2026-11-05",
+              "valid_until": "2027-11-05",
+              "verify_url": "https://portal.eduverifi.com/verify/25IN012345SHAR001A/",
+              "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+              "download_url": "https://portal.eduverifi.com/api/v1/application-pulls/pul_7Hq2mX9vK3nB8cR1tY4wZ0aL/reports/rep_6Yh9uJ2iK5oL8pZ1xC4vB7nM?expires=1765707431&signature=…",
+              "download_url_expires_at": "2026-12-14T10:17:11Z"
+            }
+          }
+        ]
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "pull_id": {
+            "type": "string",
+            "example": "pul_7Hq2mX9vK3nB8cR1tY4wZ0aL"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "After this time `GET /application-pulls/{pull_id}` returns 404.",
+            "format": "date-time"
+          },
+          "abin": {
+            "type": "string"
+          },
+          "eduverified": {
+            "type": "boolean"
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "api",
+              "widget"
+            ],
+            "description": "How the pull was made."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `reference` you sent when creating the widget session; `null` otherwise."
+          },
+          "student": {
+            "type": "object",
+            "description": "The student's profile, verified by an EduVerifi case officer.",
+            "properties": {
+              "full_name": {
+                "type": "string",
+                "example": "Rahul Kumar Sharma"
+              },
+              "first_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "Rahul"
+              },
+              "last_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "Sharma"
+              },
+              "date_of_birth": {
+                "type": "string",
+                "format": "date"
+              },
+              "gender": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "male",
+                  "female",
+                  "prefer_not_to_say",
+                  null
+                ],
+                "example": "male",
+                "description": "As given by the student. `prefer_not_to_say` for students who registered before gender was asked; `null` if not recorded."
+              },
+              "country_of_citizenship": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "India"
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "email"
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "International format where available, e.g. `+919876543210`."
+              }
+            },
+            "required": [
+              "full_name",
+              "first_name",
+              "last_name",
+              "date_of_birth",
+              "gender",
+              "country_of_citizenship",
+              "email",
+              "phone"
+            ]
+          },
+          "omitted_fields": {
+            "type": "array",
+            "description": "Student fields the agent chose not to import in the widget; they are `null` in `student`. Always empty for pulls made with `POST /application-pulls`.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "gender",
+                "country_of_citizenship",
+                "email",
+                "phone"
+              ]
+            }
+          },
+          "documents": {
+            "type": "array",
+            "description": "Only documents with a released, unexpired verification report (and, for widget imports, only those the agent chose).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "example": "doc_3Fk9pQ2wE7rT1yU6iO8aS5dG"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "passport",
+                    "aadhaar",
+                    "pan",
+                    "indian_driving_license",
+                    "australian_passport",
+                    "foreign_passport",
+                    "driving_license",
+                    "medicare",
+                    "australian_birth_certificate",
+                    "change_name_certificate",
+                    "australian_marriage_certificate",
+                    "citizen_verification",
+                    "descent_certificate",
+                    "immigration_card",
+                    "centrelink_card",
+                    "electoral_roll",
+                    "visa_validity",
+                    "australia_vevo",
+                    "high_school",
+                    "plustwo",
+                    "diploma",
+                    "degree",
+                    "vocational",
+                    "ielts",
+                    "pte",
+                    "toefl"
+                  ],
+                  "description": "Document type. See the guide for the fields returned for each type."
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "identity",
+                    "visa",
+                    "education",
+                    "english_test"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "example": "Indian Passport",
+                  "description": "The document type's name as shown in EduVerifi."
+                },
+                "verification_method": {
+                  "type": "string",
+                  "enum": [
+                    "source_verified",
+                    "officer_verified"
+                  ],
+                  "description": "`source_verified`: the values matched the issuing source (DigiLocker,\nRiDX or the IELTS results service). `officer_verified`: an EduVerifi\ncase officer checked the document and confirmed the values.\n"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "digilocker",
+                    "ridx",
+                    "ielts",
+                    "manual"
+                  ]
+                },
+                "verified_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "fields": {
+                  "type": "object",
+                  "description": "The verified values for this document type. Keys are fixed per type\n(see the guide); a value is `null` if it was not recorded. Dates are\n`YYYY-MM-DD`, except a date that could not be read reliably, which\nis returned as recorded.\n",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "report": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "example": "rep_9Lm2nB5vC8xZ1aS4dF7gH0jK"
+                    },
+                    "report_number": {
+                      "type": "string",
+                      "description": "The number printed on the report."
+                    },
+                    "issued_on": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "valid_until": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "verify_url": {
+                      "type": "string",
+                      "description": "Public EduVerifi page where anyone can confirm the report is genuine.",
+                      "format": "uri"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "description": "SHA-256 of the PDF file, to check the download is complete and unchanged."
+                    },
+                    "download_url": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "download_url_expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "report_number",
+                    "issued_on",
+                    "valid_until",
+                    "verify_url",
+                    "sha256",
+                    "download_url",
+                    "download_url_expires_at"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "category",
+                "label",
+                "verification_method",
+                "source",
+                "verified_at",
+                "fields",
+                "report"
+              ]
+            }
+          }
+        },
+        "required": [
+          "request_id",
+          "pull_id",
+          "created_at",
+          "expires_at",
+          "abin",
+          "eduverified",
+          "via",
+          "reference",
+          "student",
+          "omitted_fields",
+          "documents"
+        ]
+      }
+order: 1000

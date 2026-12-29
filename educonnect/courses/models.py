@@ -1,4 +1,3 @@
-
 from django.db import models
 from django.db.models import F
 from django.db.models import Q
@@ -100,7 +99,7 @@ class Course(models.Model):
         default="",
     )
 
-    course_details = models.TextField(
+    course_details = models.TextField(  # noqa: DJ001
         blank=True,
         null=True,
     )
@@ -143,6 +142,9 @@ class Course(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return self.course_name
+
     @property
     def effective_intake(self) -> str:
         if (self.intake or "").strip():
@@ -150,6 +152,3 @@ class Course(models.Model):
         if self.application_start_date:
             return self.application_start_date.strftime("%B %Y")
         return ""
-
-    def __str__(self):
-        return self.course_name

@@ -1,5 +1,6 @@
 # ruff: noqa: ERA001, E501
 """Base settings to build other settings files upon."""
+
 import os
 from pathlib import Path
 
@@ -10,7 +11,10 @@ BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 APPS_DIR = BASE_DIR / "educonnect"
 env = environ.Env()
 
-READ_DOT_ENV_FILE = env.bool("DJANGO_READ_DOT_ENV_FILE", default=False)
+READ_DOT_ENV_FILE = env.bool(
+    "DJANGO_READ_DOT_ENV_FILE",
+    default=(BASE_DIR / ".env").exists(),
+)
 if READ_DOT_ENV_FILE:
     # OS environment variables take precedence over variables from .env
     env.read_env(str(BASE_DIR / ".env"))
@@ -70,7 +74,6 @@ else:
 
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
 # https://docs.djangoproject.com/en/stable/ref/settings/#std:setting-DEFAULT_AUTO_FIELD
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # URLS
 # ------------------------------------------------------------------------------
@@ -325,3 +328,6 @@ SOCIALACCOUNT_FORMS = {"signup": "educonnect.users.forms.UserSocialSignupForm"}
 # ------------------------------------------------------------------------------
 
 PROTECTED_MEDIA_ROOT = str(BASE_DIR / "protected_media")
+
+EXTERNAL_VERIFICATION_API_URL = env("EXTERNAL_VERIFICATION_API_URL", default="")
+EXTERNAL_VERIFICATION_API_KEY = env("EXTERNAL_VERIFICATION_API_KEY", default="")

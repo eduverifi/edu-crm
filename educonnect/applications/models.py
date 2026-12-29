@@ -116,6 +116,9 @@ class Application(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return self.application_number
+
     def save(self, *args, **kwargs):
         if not self.application_number:
             candidate = generate_application_number()
@@ -123,9 +126,6 @@ class Application(models.Model):
                 candidate = generate_application_number()
             self.application_number = candidate
         super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.application_number
 
 
 class ApplicationStatusHistory(models.Model):
@@ -158,7 +158,7 @@ class ApplicationStatusHistory(models.Model):
 
 
 class ApplicationDocument(models.Model):
-    """Links a profile Document to an Application without duplicating the stored file."""
+    """Link a profile Document to an Application without duplicating the file."""
 
     class VerificationStatus(models.TextChoices):
         PENDING = "PENDING", "Pending"

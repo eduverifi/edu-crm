@@ -2,8 +2,15 @@
 workspace:
   id: 40a22b12-9782-443c-8d2b-c7519997a6aa
 
-# All resources in the `postman/` folder are automatically registered in Local View.
-# Point to additional files outside the `postman/` folder to register them individually. Example:
-#localResources:
-#  collections:
-#    - ../tests/E2E Test Collection/
+localResources:
+  specs:
+    - ../postman/specs/EduVerifi Partner API/eduverifi-openapi.yaml
+resourceNameMappings:
+  specs:
+    - ../postman/specs/EduVerifi Partner API/eduverifi-openapi.yaml: EduVerifi Partner API
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/collections/EduVerifi Partner API: c6885270-c883-4a3d-b21b-e0df00335205

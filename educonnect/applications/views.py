@@ -1,8 +1,16 @@
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework import generics
+from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,41 +21,40 @@ from educonnect.departments.models import Department
 from educonnect.documents.models import Document
 from educonnect.documents.serializers import DocumentSerializer
 from educonnect.documents.views import get_documents_for_user
-from educonnect.students.models import (
-    EducationRecord,
-    Student,
-    StudentAgencyLink,
-    StudentIdentity,
-)
-from educonnect.students.permissions import IsStudent, is_approved_linked_agency
-from educonnect.students.serializers import (
-    EducationRecordSerializer,
-    EnglishTestSerializer,
-    StudentIdentitySerializer,
-    StudentSerializer,
-    WorkExperienceSerializer,
-)
+from educonnect.students.models import EducationRecord
+from educonnect.students.models import Student
+from educonnect.students.models import StudentAgencyLink
+from educonnect.students.models import StudentIdentity
+from educonnect.students.permissions import IsStudent
+from educonnect.students.permissions import is_approved_linked_agency
+from educonnect.students.serializers import EducationRecordSerializer
+from educonnect.students.serializers import EnglishTestSerializer
+from educonnect.students.serializers import StudentIdentitySerializer
+from educonnect.students.serializers import StudentSerializer
+from educonnect.students.serializers import WorkExperienceSerializer
 from educonnect.universities.models import University
 
 from .duplicates import compute_university_duplicate_signals
-from .models import Application, ApplicationStatusHistory
-from .permissions import (
-    IsApplicationAccessAllowed,
-    IsStudentOrApprovedAgency,
-)
+from .models import Application
+from .models import ApplicationStatusHistory
+from .permissions import IsApplicationAccessAllowed
+from .permissions import IsStudentOrApprovedAgency
 from .requirements import build_course_requirements_checklist
-from .serializers import (
-    ApplicationSerializer,
-    ApplicationStatusHistorySerializer,
-    ApplicationStatusUpdateSerializer,
-)
-from .transitions import (
-    EDITABLE_APPLICATION_STATUSES,
-    ApplicationTransitionError,
-    transition_application_status,
-)
+from .serializers import ApplicationSerializer
+from .serializers import ApplicationStatusHistorySerializer
+from .serializers import ApplicationStatusUpdateSerializer
+from .transitions import EDITABLE_APPLICATION_STATUSES
+from .transitions import ApplicationTransitionError
+from .transitions import transition_application_status
 
-UNIVERSITY_VISIBLE_STATUSES = {"submitted", "under_review", "more_info", "waitlisted", "accepted", "rejected"}
+UNIVERSITY_VISIBLE_STATUSES = {
+    "submitted",
+    "under_review",
+    "more_info",
+    "waitlisted",
+    "accepted",
+    "rejected",
+}
 
 
 def _accessible_applications(user):
@@ -102,15 +109,29 @@ class ApplicationListCreateAPIView(generics.ListCreateAPIView):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         user = getattr(self.request, "user", None)
-        if user and user.is_authenticated and user.role == "UNIVERSITY" and self.request.method == "GET":
-            uni = University.objects.filter(user=user, status=University.Status.ACTIVE).first()
+        if (
+            user
+            and user.is_authenticated
+            and user.role == "UNIVERSITY"
+            and self.request.method == "GET"
+        ):
+            uni = University.objects.filter(
+                user=user,
+                status=University.Status.ACTIVE,
+            ).first()
             if uni:
-                context["duplicate_signals_map"] = compute_university_duplicate_signals(uni.id)
+                context["duplicate_signals_map"] = compute_university_duplicate_signals(
+                    uni.id,
+                )
         return context
 
     def perform_create(self, serializer):
         with transaction.atomic():
-            agency = get_user_agency(self.request.user) if self.request.user.role == "AGENT" else None
+            agency = (
+                get_user_agency(self.request.user)
+                if self.request.user.role == "AGENT"
+                else None
+            )
             application = serializer.save(
                 application_status="draft",
                 created_by=self.request.user,
@@ -140,19 +161,33 @@ class ApplicationDetailUpdateAPIView(generics.RetrieveUpdateDestroyAPIView):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         user = getattr(self.request, "user", None)
-        if user and user.is_authenticated and user.role == "UNIVERSITY" and self.request.method == "GET":
-            uni = University.objects.filter(user=user, status=University.Status.ACTIVE).first()
+        if (
+            user
+            and user.is_authenticated
+            and user.role == "UNIVERSITY"
+            and self.request.method == "GET"
+        ):
+            uni = University.objects.filter(
+                user=user,
+                status=University.Status.ACTIVE,
+            ).first()
             if uni:
-                context["duplicate_signals_map"] = compute_university_duplicate_signals(uni.id)
+                context["duplicate_signals_map"] = compute_university_duplicate_signals(
+                    uni.id,
+                )
         return context
 
     def perform_update(self, serializer):
         instance = serializer.instance
         if instance.application_status not in EDITABLE_APPLICATION_STATUSES:
-            raise PermissionDenied("Submitted or reviewed applications cannot be edited.")
+            msg = "Submitted or reviewed applications cannot be edited."
+            raise PermissionDenied(msg)
 
         previous_status = instance.application_status
-        requested_status = serializer.validated_data.pop("application_status", previous_status)
+        requested_status = serializer.validated_data.pop(
+            "application_status",
+            previous_status,
+        )
 
         with transaction.atomic():
             serializer.save(awaiting_student_confirmation=False)
@@ -180,7 +215,10 @@ class ApplicationStatusUpdateAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, pk):
-        if request.user.role not in {"STUDENT", "AGENT", "UNIVERSITY"} and not request.user.is_superuser:
+        if (
+            request.user.role not in {"STUDENT", "AGENT", "UNIVERSITY"}
+            and not request.user.is_superuser
+        ):
             return Response(
                 {"detail": "You are not authorized to update application status."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -210,7 +248,10 @@ class ApplicationStatusUpdateAPIView(APIView):
             return Response(exc.to_payload(), status=exc.status_code)
 
         return Response(
-            ApplicationSerializer(updated_application, context={"request": request}).data,
+            ApplicationSerializer(
+                updated_application,
+                context={"request": request},
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -234,7 +275,10 @@ class ApplicationConfirmSubmitAPIView(APIView):
             return Response(exc.to_payload(), status=exc.status_code)
 
         return Response(
-            ApplicationSerializer(updated_application, context={"request": request}).data,
+            ApplicationSerializer(
+                updated_application,
+                context={"request": request},
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -248,9 +292,13 @@ class ApplicationStatusHistoryListAPIView(generics.ListAPIView):
             _accessible_applications(self.request.user),
             pk=self.kwargs["pk"],
         )
-        return ApplicationStatusHistory.objects.filter(
-            application=application,
-        ).select_related("changed_by", "changed_by_agency").order_by("-changed_at")
+        return (
+            ApplicationStatusHistory.objects.filter(
+                application=application,
+            )
+            .select_related("changed_by", "changed_by_agency")
+            .order_by("-changed_at")
+        )
 
 
 class ApplicationStudentDossierAPIView(APIView):
@@ -274,7 +322,10 @@ class ApplicationStudentDossierAPIView(APIView):
         documents_qs = get_documents_for_user(request.user).filter(student=student)
         return Response(
             {
-                "student": StudentSerializer(student, context={"request": request}).data,
+                "student": StudentSerializer(
+                    student,
+                    context={"request": request},
+                ).data,
                 "identity_documents": StudentIdentitySerializer(
                     student.identity_documents.all(),
                     many=True,
@@ -319,14 +370,16 @@ class CatalogUniversityListAPIView(APIView):
 class CatalogCourseListAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request):
-        today = timezone.localdate()
-        courses = Course.objects.filter(
-            status=Course.Status.ACTIVE,
-            department__status="ACTIVE",
-            department__university__status=University.Status.ACTIVE,
-        ).select_related("department", "department__university").order_by("course_name")
-
+    def _filtered_courses(self, request):
+        courses = (
+            Course.objects.filter(
+                status=Course.Status.ACTIVE,
+                department__status="ACTIVE",
+                department__university__status=University.Status.ACTIVE,
+            )
+            .select_related("department", "department__university")
+            .order_by("course_name")
+        )
         university_id = request.query_params.get("university")
         if university_id:
             courses = courses.filter(department__university_id=university_id)
@@ -339,21 +392,21 @@ class CatalogCourseListAPIView(APIView):
         if state:
             courses = courses.filter(department__university__state__iexact=state)
 
-        qualification_level = (request.query_params.get("qualification_level") or "").strip()
+        qualification_level = (
+            request.query_params.get("qualification_level") or ""
+        ).strip()
         if qualification_level:
             courses = courses.filter(qualification_level__iexact=qualification_level)
+        return courses
 
-        selected_intake = (request.query_params.get("intake") or "").strip()
-        student_id_param = request.query_params.get("student")
-
+    def _applied_intakes_map(self, request):
         applied_map = {}
+        student_id_param = request.query_params.get("student")
+        student_apps = []
         if request.user.role == "STUDENT":
-            student_apps = Application.objects.filter(student__user=request.user).values_list(
-                "course_id",
-                "intake",
-            )
-            for course_id, intake in student_apps:
-                applied_map.setdefault(course_id, []).append(intake)
+            student_apps = Application.objects.filter(
+                student__user=request.user,
+            ).values_list("course_id", "intake")
         elif request.user.role == "AGENT" and student_id_param:
             agency = get_user_agency(request.user)
             if agency:
@@ -362,8 +415,15 @@ class CatalogCourseListAPIView(APIView):
                     student__agency_links__agency=agency,
                     student__agency_links__status=StudentAgencyLink.Status.APPROVED,
                 ).values_list("course_id", "intake")
-                for course_id, intake in student_apps:
-                    applied_map.setdefault(course_id, []).append(intake)
+        for course_id, intake in student_apps:
+            applied_map.setdefault(course_id, []).append(intake)
+        return applied_map
+
+    def get(self, request):
+        today = timezone.localdate()
+        courses = self._filtered_courses(request)
+        selected_intake = (request.query_params.get("intake") or "").strip()
+        applied_map = self._applied_intakes_map(request)
 
         data = []
         for course in courses:
@@ -372,7 +432,10 @@ class CatalogCourseListAPIView(APIView):
             match_intake = selected_intake or course_intake
             already_applied = bool(
                 match_intake
-                and any(item.strip().lower() == match_intake.lower() for item in applied_intakes),
+                and any(
+                    item.strip().lower() == match_intake.lower()
+                    for item in applied_intakes
+                ),
             )
 
             closed_reason = ""
@@ -406,7 +469,9 @@ class CatalogCourseListAPIView(APIView):
                     "application_start_date": course.application_start_date,
                     "application_end_date": course.application_end_date,
                     "intake": course_intake,
-                    "requirements_checklist": build_course_requirements_checklist(course.qualification_level),
+                    "requirements_checklist": build_course_requirements_checklist(
+                        course.qualification_level,
+                    ),
                     "is_open": not closed_reason,
                     "closed_reason": closed_reason,
                     "applied_intakes": applied_intakes,
@@ -453,12 +518,16 @@ EDUCATION_LEVEL_TO_COURSE_LEVELS = {
         Course.QualificationLevel.DIPLOMA,
         Course.QualificationLevel.UNDERGRADUATE,
     ],
-    EducationRecord.EducationLevel.UNDERGRADUATE: [Course.QualificationLevel.UNDERGRADUATE],
+    EducationRecord.EducationLevel.UNDERGRADUATE: [
+        Course.QualificationLevel.UNDERGRADUATE,
+    ],
     EducationRecord.EducationLevel.TERTIARY: [
         Course.QualificationLevel.UNDERGRADUATE,
         Course.QualificationLevel.POSTGRADUATE,
     ],
-    EducationRecord.EducationLevel.POSTGRADUATE: [Course.QualificationLevel.POSTGRADUATE],
+    EducationRecord.EducationLevel.POSTGRADUATE: [
+        Course.QualificationLevel.POSTGRADUATE,
+    ],
     EducationRecord.EducationLevel.DOCTORAL: [Course.QualificationLevel.DOCTORAL],
     EducationRecord.EducationLevel.OTHER: [Course.QualificationLevel.OTHER],
 }
@@ -492,28 +561,31 @@ class ApplicationFormOptionsAPIView(APIView):
             return None
         student = Student.objects.filter(pk=student_id).first()
         if not student or not is_approved_linked_agency(user, student):
-            raise PermissionDenied("You can only view form options for approved linked students.")
+            msg = "You can only view form options for approved linked students."
+            raise PermissionDenied(msg)
         return student
 
     def _serialize_education_record(self, rec, label_map):
         return {
             "id": rec.id,
             "education_level": rec.education_level,
-            "education_level_label": label_map.get(rec.education_level, rec.education_level),
-            "qualification_name": rec.qualification_name or label_map.get(rec.education_level, rec.education_level),
+            "education_level_label": label_map.get(
+                rec.education_level,
+                rec.education_level,
+            ),
+            "qualification_name": rec.qualification_name
+            or label_map.get(rec.education_level, rec.education_level),
             "institution_name": rec.institution_name or rec.school_name or "",
             "board_university": rec.board_university or "",
             "registration_number": rec.registration_number or "",
             "field_of_study": rec.field_of_study or "",
-            "passing_year": str(rec.completion_date.year) if rec.completion_date else "",
+            "passing_year": str(rec.completion_date.year)
+            if rec.completion_date
+            else "",
             "marks_grade": rec.gpa_cgpa_final_grade or rec.grade_percentage_score or "",
         }
 
-    def get(self, request):
-        student = self._resolve_student(request)
-        label_map = dict(EducationRecord.EducationLevel.choices)
-
-        # 1. Identity Document Types from database + canonical identity types
+    def _identity_options(self, request, student):
         identity_map = dict(BASE_IDENTITY_DOCUMENT_TYPES)
         for raw_type in (
             StudentIdentity.objects.exclude(document_type="")
@@ -524,59 +596,73 @@ class ApplicationFormOptionsAPIView(APIView):
             if code and code not in identity_map:
                 identity_map[code] = code.replace("_", " ").title()
 
-        student_identity_record_counts = {}
-        student_identity_doc_counts = {}
+        record_counts = {}
+        doc_counts = {}
         serialized_identities = []
         if student is not None:
-            for item in student.identity_documents.all().order_by("-is_primary_identity_document", "-id"):
+            for item in student.identity_documents.all().order_by(
+                "-is_primary_identity_document",
+                "-id",
+            ):
                 code = (item.document_type or "").strip().upper()
                 if code:
-                    student_identity_record_counts[code] = student_identity_record_counts.get(code, 0) + 1
+                    record_counts[code] = record_counts.get(code, 0) + 1
                 serialized_identities.append(
                     {
                         "id": item.id,
                         "document_type": code,
-                        "document_type_label": identity_map.get(code, code.replace("_", " ").title()),
+                        "document_type_label": identity_map.get(
+                            code,
+                            code.replace("_", " ").title(),
+                        ),
                         "document_number": item.document_number or "",
                         "issuing_country": item.issuing_country or "",
                         "full_name_on_document": item.full_name_on_document or "",
                         "document_issue_date": (
-                            item.document_issue_date.isoformat() if item.document_issue_date else ""
+                            item.document_issue_date.isoformat()
+                            if item.document_issue_date
+                            else ""
                         ),
                         "document_expiry_date": (
-                            item.document_expiry_date.isoformat() if item.document_expiry_date else ""
+                            item.document_expiry_date.isoformat()
+                            if item.document_expiry_date
+                            else ""
                         ),
                         "verification_status": item.verification_status or "PENDING",
                     },
                 )
-            for doc in student.documents.filter(document_category=Document.DocumentCategory.IDENTITY).select_related("identity_record"):
+            for doc in student.documents.filter(
+                document_category=Document.DocumentCategory.IDENTITY,
+            ).select_related("identity_record"):
                 linked_code = (
                     (doc.identity_record.document_type or "").strip().upper()
                     if doc.identity_record_id and doc.identity_record
                     else ""
                 )
                 if linked_code:
-                    student_identity_doc_counts[linked_code] = student_identity_doc_counts.get(linked_code, 0) + 1
+                    doc_counts[linked_code] = doc_counts.get(linked_code, 0) + 1
                     continue
                 name_low = (doc.document_name or "").lower()
                 for code, label in identity_map.items():
                     if label.lower() in name_low or code.lower() in name_low:
-                        student_identity_doc_counts[code] = student_identity_doc_counts.get(code, 0) + 1
+                        doc_counts[code] = doc_counts.get(code, 0) + 1
 
         identity_document_types = [
             {
                 "value": code,
                 "label": label,
-                "record_count": student_identity_record_counts.get(code, 0),
-                "existing_count": student_identity_doc_counts.get(code, 0),
+                "record_count": record_counts.get(code, 0),
+                "existing_count": doc_counts.get(code, 0),
             }
             for code, label in identity_map.items()
         ]
-
         serialized_identity_docs = (
             DocumentSerializer(
                 get_documents_for_user(request.user)
-                .filter(student=student, document_category=Document.DocumentCategory.IDENTITY)
+                .filter(
+                    student=student,
+                    document_category=Document.DocumentCategory.IDENTITY,
+                )
                 .order_by("-uploaded_at", "-id"),
                 many=True,
                 context={"request": request},
@@ -584,8 +670,10 @@ class ApplicationFormOptionsAPIView(APIView):
             if student is not None
             else []
         )
+        return identity_document_types, serialized_identities, serialized_identity_docs
 
-        # 2. Student education records & current education level from database
+    def _education_options(self, request, student):
+        label_map = dict(EducationRecord.EducationLevel.choices)
         all_student_records = (
             list(student.education_records.all().order_by("-completion_date", "-id"))
             if student is not None
@@ -593,7 +681,9 @@ class ApplicationFormOptionsAPIView(APIView):
         )
         level_counts = {}
         for rec in all_student_records:
-            level_counts[rec.education_level] = level_counts.get(rec.education_level, 0) + 1
+            level_counts[rec.education_level] = (
+                level_counts.get(rec.education_level, 0) + 1
+            )
 
         current_education_level = ""
         if all_student_records:
@@ -608,7 +698,6 @@ class ApplicationFormOptionsAPIView(APIView):
             )
             current_education_level = sorted_by_rank[0].education_level
 
-        # Include all model choices plus any distinct DB levels
         level_entries = list(EducationRecord.EducationLevel.choices)
         known_level_codes = {code for code, _ in level_entries}
         for db_level in (
@@ -625,13 +714,16 @@ class ApplicationFormOptionsAPIView(APIView):
                 "value": code,
                 "label": lbl,
                 "record_count": level_counts.get(code, 0),
-                "is_current": bool(current_education_level and code == current_education_level),
+                "is_current": bool(
+                    current_education_level and code == current_education_level,
+                ),
             }
             for code, lbl in level_entries
         ]
 
-        # 3. Dependent qualifications & catalog options for the selected education level
-        requested_level = (request.query_params.get("education_level") or "").strip().upper()
+        requested_level = (
+            (request.query_params.get("education_level") or "").strip().upper()
+        )
         active_level = requested_level or current_education_level
 
         if active_level:
@@ -642,15 +734,28 @@ class ApplicationFormOptionsAPIView(APIView):
             }:
                 matching_levels.add(EducationRecord.EducationLevel.SECONDARY)
             filtered_records = [
-                rec for rec in all_student_records if rec.education_level in matching_levels
+                rec
+                for rec in all_student_records
+                if rec.education_level in matching_levels
             ]
         else:
             filtered_records = all_student_records
 
-        serialized_filtered = [self._serialize_education_record(r, label_map) for r in filtered_records]
-        serialized_all = [self._serialize_education_record(r, label_map) for r in all_student_records]
+        return {
+            "education_levels": education_levels,
+            "current_education_level": current_education_level,
+            "active_level": active_level,
+            "filtered": [
+                self._serialize_education_record(r, label_map) for r in filtered_records
+            ],
+            "all": [
+                self._serialize_education_record(r, label_map)
+                for r in all_student_records
+            ],
+        }
 
-        # Dependent institutions, boards/universities, courses, specializations from database
+    def _dependent_options(self, active_level):
+        # Dependent institutions, boards/universities, courses, specializations.
         edu_scope = (
             EducationRecord.objects.filter(education_level=active_level)
             if active_level
@@ -704,6 +809,22 @@ class ApplicationFormOptionsAPIView(APIView):
                     "university_name": uni_name,
                 },
             )
+        return {
+            "institutions": sorted(institutions_set),
+            "boards_universities": sorted(boards_set),
+            "specializations": sorted(specializations_set),
+            "courses": catalog_courses,
+        }
+
+    def get(self, request):
+        student = self._resolve_student(request)
+        (
+            identity_document_types,
+            serialized_identities,
+            serialized_identity_docs,
+        ) = self._identity_options(request, student)
+        edu_data = self._education_options(request, student)
+        dependent_options = self._dependent_options(edu_data["active_level"])
 
         supporting_document_types = [
             {
@@ -733,7 +854,10 @@ class ApplicationFormOptionsAPIView(APIView):
             {
                 "key": "other_supporting",
                 "title": "Other Supporting Document",
-                "subtitle": "Upload any other required supporting document (SOP, CV, Recommendation)",
+                "subtitle": (
+                    "Upload any other required supporting document "
+                    "(SOP, CV, Recommendation)"
+                ),
                 "category": Document.DocumentCategory.OTHER,
                 "tab_group": "OTHER",
                 "required": False,
@@ -746,17 +870,177 @@ class ApplicationFormOptionsAPIView(APIView):
                 "identity_document_types": identity_document_types,
                 "student_identities": serialized_identities,
                 "identity_documents": serialized_identity_docs,
-                "education_levels": education_levels,
-                "current_education_level": current_education_level,
-                "selected_education_level": active_level,
-                "education_qualifications": serialized_filtered,
-                "all_education_records": serialized_all,
-                "dependent_options": {
-                    "institutions": sorted(institutions_set),
-                    "boards_universities": sorted(boards_set),
-                    "specializations": sorted(specializations_set),
-                    "courses": catalog_courses,
-                },
+                "education_levels": edu_data["education_levels"],
+                "current_education_level": edu_data["current_education_level"],
+                "selected_education_level": edu_data["active_level"],
+                "education_qualifications": edu_data["filtered"],
+                "all_education_records": edu_data["all"],
+                "dependent_options": dependent_options,
                 "supporting_document_types": supporting_document_types,
             },
+        )
+
+
+class ApplicationImportFromApiAPIView(APIView):
+    """Server-side proxy for Agent/University external verification API calls."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _validate_and_build_request(self, request, application):
+        provider = (request.data.get("provider") or "external_api").strip()
+        external_reference = (
+            request.data.get("external_reference")
+            or application.external_reference
+            or application.application_number
+            or ""
+        ).strip()
+        api_url = (
+            request.data.get("api_url")
+            or getattr(settings, "EXTERNAL_VERIFICATION_API_URL", "")
+            or ""
+        ).strip()
+        api_key = (
+            request.data.get("api_key")
+            or getattr(settings, "EXTERNAL_VERIFICATION_API_KEY", "")
+            or ""
+        ).strip()
+        http_method = (request.data.get("http_method") or "POST").strip().upper()
+
+        if not api_url:
+            raise ValidationError(
+                {
+                    "detail": (
+                        "External API URL is not configured. Set "
+                        "EXTERNAL_VERIFICATION_API_URL in your .env file."
+                    ),
+                },
+            )
+
+        parsed = urllib.parse.urlparse(api_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValidationError(
+                {"detail": "Enter a valid http:// or https:// API endpoint URL."},
+            )
+        if http_method not in {"GET", "POST"}:
+            raise ValidationError({"detail": "HTTP method must be GET or POST."})
+
+        student = application.student
+        doc_ids = list(
+            get_documents_for_user(request.user)
+            .filter(application=application)
+            .values_list("id", flat=True),
+        )
+        outbound_payload = {
+            "provider": provider,
+            "external_reference": external_reference,
+            "application_id": application.id,
+            "application_number": application.application_number,
+            "student": {
+                "id": student.id,
+                "first_name": student.first_name,
+                "last_name": student.last_name,
+                "email_address": student.email_address,
+                "date_of_birth": (
+                    student.date_of_birth.isoformat()
+                    if student.date_of_birth
+                    else None
+                ),
+            },
+            "document_ids": doc_ids,
+        }
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "EduConnect-Verifier/1.0",
+        }
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+
+        request_body = None
+        target_url = api_url
+        if http_method == "POST":
+            headers["Content-Type"] = "application/json"
+            request_body = json.dumps(outbound_payload).encode("utf-8")
+        else:
+            sep = "&" if "?" in target_url else "?"
+            query = urllib.parse.urlencode(
+                {
+                    "provider": provider,
+                    "external_reference": external_reference,
+                    "application_id": application.id,
+                },
+            )
+            target_url = f"{target_url}{sep}{query}"
+
+        # Scheme is validated as http/https above.
+        outbound_req = urllib.request.Request(  # noqa: S310
+            target_url,
+            data=request_body,
+            headers=headers,
+            method=http_method,
+        )
+        return provider, external_reference, outbound_req
+
+    def post(self, request, pk):
+        if (
+            request.user.role not in {"AGENT", "UNIVERSITY"}
+            and not request.user.is_superuser
+        ):
+            return Response(
+                {
+                    "detail": (
+                        "Only agencies and universities can connect an external API."
+                    ),
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        base_qs = (
+            Application.objects.all()
+            if request.user.is_superuser
+            else _accessible_applications(request.user)
+        )
+        application = get_object_or_404(base_qs, pk=pk)
+        provider, external_reference, outbound_req = self._validate_and_build_request(
+            request,
+            application,
+        )
+
+        try:
+            with urllib.request.urlopen(outbound_req, timeout=12) as resp:  # noqa: S310
+                raw_body = resp.read(1024 * 1024).decode("utf-8", errors="replace")
+                remote_status = resp.status
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read(8192).decode("utf-8", errors="replace")
+            try:
+                parsed_err = json.loads(err_body)
+            except ValueError:
+                parsed_err = err_body
+            return Response(
+                {
+                    "detail": f"External API returned HTTP {exc.code}.",
+                    "remote_status": exc.code,
+                    "external_response": parsed_err,
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return Response(
+                {"detail": f"Could not reach external API: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        try:
+            parsed_response = json.loads(raw_body) if raw_body.strip() else {}
+        except ValueError:
+            parsed_response = {"raw_text": raw_body[:4000]}
+
+        return Response(
+            {
+                "connected": True,
+                "provider": provider,
+                "external_reference": external_reference,
+                "remote_status": remote_status,
+                "external_response": parsed_response,
+            },
+            status=status.HTTP_200_OK,
         )

@@ -1,13 +1,13 @@
-
 from django.contrib import messages
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404
+from django.shortcuts import redirect
+from django.shortcuts import render
+from django.views.decorators.http import require_POST
 
 from educonnect.universities.decorators import university_required
 
 from .forms import DepartmentForm
 from .models import Department
-from django.shortcuts import get_object_or_404
-from django.views.decorators.http import require_POST
 
 
 @university_required
@@ -17,7 +17,6 @@ def department_create_view(request):
         form = DepartmentForm(request.POST)
 
         if form.is_valid():
-
             name = form.cleaned_data["name"]
             code = form.cleaned_data["code"]
 
@@ -68,12 +67,11 @@ def department_create_view(request):
     )
 
 
-
 @university_required
 def department_list_view(request):
 
     departments = Department.objects.filter(
-        university=request.university
+        university=request.university,
     ).order_by("name")
 
     return render(
@@ -102,25 +100,30 @@ def department_update_view(request, pk):
         )
 
         if form.is_valid():
-
             name = form.cleaned_data["name"]
             code = form.cleaned_data["code"]
 
-            if Department.objects.filter(
-                university=request.university,
-                name__iexact=name,
-            ).exclude(pk=department.pk).exists():
-
+            if (
+                Department.objects.filter(
+                    university=request.university,
+                    name__iexact=name,
+                )
+                .exclude(pk=department.pk)
+                .exists()
+            ):
                 form.add_error(
                     "name",
                     "This department name already exists.",
                 )
 
-            elif Department.objects.filter(
-                university=request.university,
-                code__iexact=code,
-            ).exclude(pk=department.pk).exists():
-
+            elif (
+                Department.objects.filter(
+                    university=request.university,
+                    code__iexact=code,
+                )
+                .exclude(pk=department.pk)
+                .exists()
+            ):
                 form.add_error(
                     "code",
                     "This department code already exists.",
@@ -148,7 +151,6 @@ def department_update_view(request, pk):
             "department": department,
         },
     )
-
 
 
 @university_required

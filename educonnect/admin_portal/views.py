@@ -1,24 +1,28 @@
-from django.db.models import Count, Q
+from django.db.models import Count
+from django.db.models import Q
 from django.utils import timezone
-from rest_framework import status, viewsets
+from rest_framework import status
+from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from educonnect.agencies.models import Agency, AgencyMember, sync_legacy_agency_users
+from educonnect.agencies.models import Agency
+from educonnect.agencies.models import AgencyMember
+from educonnect.agencies.models import sync_legacy_agency_users
 from educonnect.applications.models import Application
 from educonnect.students.models import Student
 from educonnect.universities.models import University
 from educonnect.users.models import User
 
 from .permissions import IsAdminUser
-from .serializers import (
-    AdminAgentSerializer,
-    AdminResetPasswordSerializer,
-    AdminUniversitySerializer,
-)
+from .serializers import AdminAgentSerializer
+from .serializers import AdminResetPasswordSerializer
+from .serializers import AdminUniversitySerializer
+
+MIN_JUSTIFICATION_LENGTH = 5
 
 
 class AdminDashboardSummaryView(APIView):
@@ -29,8 +33,14 @@ class AdminDashboardSummaryView(APIView):
         university_stats = University.objects.aggregate(
             total_universities=Count("id"),
             active_universities=Count("id", filter=Q(status=University.Status.ACTIVE)),
-            pending_universities=Count("id", filter=Q(status=University.Status.PENDING)),
-            suspended_universities=Count("id", filter=Q(status=University.Status.SUSPENDED)),
+            pending_universities=Count(
+                "id",
+                filter=Q(status=University.Status.PENDING),
+            ),
+            suspended_universities=Count(
+                "id",
+                filter=Q(status=University.Status.SUSPENDED),
+            ),
         )
         agency_stats = Agency.objects.aggregate(
             total_agencies=Count("id"),
@@ -58,10 +68,18 @@ class AdminUniversityViewSet(viewsets.ModelViewSet):
         instance = serializer.instance
         next_status = serializer.validated_data.get("status", instance.status)
         reason = str(self.request.data.get("reason") or "").strip()
-        if next_status == University.Status.SUSPENDED and instance.status != University.Status.SUSPENDED:
-            if len(reason) < 5:
+        if (
+            next_status == University.Status.SUSPENDED
+            and instance.status != University.Status.SUSPENDED
+        ):
+            if len(reason) < MIN_JUSTIFICATION_LENGTH:
                 raise ValidationError(
-                    {"reason": "Please provide a justification (at least 5 characters) to suspend a university."},
+                    {
+                        "reason": (
+                            "Please provide a justification (at least 5 characters) "
+                            "to suspend a university."
+                        ),
+                    },
                 )
 
         extra_fields = {}
@@ -89,9 +107,19 @@ class AdminUniversityViewSet(viewsets.ModelViewSet):
                 {"detail": f"Invalid status. Choose from {University.Status.values}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if new_status == University.Status.SUSPENDED and len(reason) < 5:
+        if (
+            new_status == University.Status.SUSPENDED
+            and len(reason) < MIN_JUSTIFICATION_LENGTH
+        ):
             return Response(
-                {"reason": ["Please provide a justification (at least 5 characters) to suspend a university."]},
+                {
+                    "reason": [
+                        (
+                            "Please provide a justification (at least 5 characters) "
+                            "to suspend a university."
+                        ),
+                    ],
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -143,13 +171,20 @@ class AdminAgentViewSet(viewsets.ModelViewSet):
         instance = serializer.instance
         next_active = serializer.validated_data.get("is_active", instance.is_active)
         if instance.pk == self.request.user.pk and not next_active:
-            raise ValidationError({"is_active": "You cannot deactivate your own account."})
+            raise ValidationError(
+                {"is_active": "You cannot deactivate your own account."},
+            )
         extra_fields = {}
         reason = str(self.request.data.get("reason") or "").strip()
         if not next_active and instance.is_active:
-            if len(reason) < 5:
+            if len(reason) < MIN_JUSTIFICATION_LENGTH:
                 raise ValidationError(
-                    {"reason": "Please provide a justification (at least 5 characters) to suspend an agency."},
+                    {
+                        "reason": (
+                            "Please provide a justification (at least 5 characters) "
+                            "to suspend an agency."
+                        ),
+                    },
                 )
             extra_fields["deactivation_reason"] = reason
             extra_fields["deactivated_at"] = timezone.now()
@@ -163,10 +198,14 @@ class AdminAgentViewSet(viewsets.ModelViewSet):
         membership = getattr(user, "agency_membership", None)
         if membership:
             agency = membership.agency
-            target_status = Agency.Status.ACTIVE if user.is_active else Agency.Status.SUSPENDED
+            target_status = (
+                Agency.Status.ACTIVE if user.is_active else Agency.Status.SUSPENDED
+            )
             if agency.status != target_status:
                 agency.status = target_status
-                agency.suspension_reason = reason if target_status == Agency.Status.SUSPENDED else ""
+                agency.suspension_reason = (
+                    reason if target_status == Agency.Status.SUSPENDED else ""
+                )
                 agency.status_changed_at = timezone.now()
                 agency.status_changed_by = self.request.user
                 agency.save(

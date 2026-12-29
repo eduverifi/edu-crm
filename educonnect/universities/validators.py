@@ -43,8 +43,7 @@ def validate_phone_format(value):
     cleaned = (value or "").strip()
     if cleaned and not PHONE_PATTERN.match(cleaned):
         msg = (
-            "Enter a valid phone number "
-            "(7 to 30 digits or +, -, spaces, parentheses)."
+            "Enter a valid phone number (7 to 30 digits or +, -, spaces, parentheses)."
         )
         raise ValidationError(msg)
 

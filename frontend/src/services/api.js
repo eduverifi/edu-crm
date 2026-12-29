@@ -28,8 +28,13 @@ async function csrfToken(base) {
       typeof response.data?.csrfToken !== 'string' ||
       !response.data.csrfToken
     ) {
+      const isHtml =
+        typeof response.data === 'string' &&
+        response.data.trim().startsWith('<')
       throw new ApiError(
-        'The CSRF endpoint returned no token.',
+        isHtml
+          ? 'The CSRF endpoint returned HTML instead of JSON. Ensure /api/ requests are reaching the Django backend.'
+          : 'The CSRF endpoint returned no token.',
         response.status,
         response.data,
       )

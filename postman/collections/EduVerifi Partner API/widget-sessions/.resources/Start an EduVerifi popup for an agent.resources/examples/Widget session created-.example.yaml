@@ -1,0 +1,56 @@
+$kind: http-example
+name: Widget session created.
+request:
+  url: "{{baseUrl}}/widget-sessions"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: application/json
+    - key: Accept
+      value: application/json
+    - key: Authorization
+      value: Bearer <token>
+      description: "Added as a part of security scheme: bearer"
+  body:
+    type: json
+    content: |-
+      {
+        "origin": "https://crm.example-agency.com",
+        "reference": "APP-2026-0042"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "request_id": "req_4d5e6f7a8b9c40d1e2f3a4b5c6d7e8f9",
+        "widget_url": "https://portal.eduverifi.com/widget/?token=wgt_Zx3…",
+        "expires_at": "2026-12-14T10:10:00Z"
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "widget_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "request_id",
+          "widget_url",
+          "expires_at"
+        ]
+      }
+order: 1000

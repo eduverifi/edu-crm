@@ -5,6 +5,8 @@ workspace:
 localResources:
   specs:
     - ../postman/specs/EduVerifi Partner API/eduverifi-openapi.yaml
+    - ./../D:/eduverifi/postman/specs/EduVerifi Partner
+      API/eduverifi-openapi.yaml
 resourceNameMappings:
   specs:
     - ../postman/specs/EduVerifi Partner API/eduverifi-openapi.yaml: EduVerifi Partner API
